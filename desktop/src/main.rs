@@ -1,0 +1,482 @@
+#![windows_subsystem = "windows"]
+//! Wicklings: Skrutt and Pyssla live in a transparent, click-through overlay above the desktop. This side
+//! reports the cursor and window edges; overlay.html does the behaviour and drawing.
+//! Window positions only: titles and contents are never read, windows never changed.
+use std::{
+    fmt::Write,
+    fs, mem,
+    path::PathBuf,
+    ptr,
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+use tao::{
+    dpi::{PhysicalPosition, PhysicalSize},
+    event::{Event, StartCause, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder},
+    platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
+    window::WindowBuilder,
+};
+use tray_icon::{
+    menu::{CheckMenuItem, ContextMenu, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
+    Icon, TrayIconBuilder,
+};
+use windows_sys::Win32::{
+    Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, POINT, RECT},
+    Graphics::{
+        Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
+        Gdi::{
+            EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO,
+            MONITOR_DEFAULTTONEAREST,
+        },
+    },
+    System::Threading::{CreateMutexW, GetCurrentProcessId},
+    UI::{
+        Accessibility::{SetWinEventHook, HWINEVENTHOOK},
+        Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+        WindowsAndMessaging::*,
+    },
+};
+use wry::{WebContext, WebViewBuilder};
+
+enum Msg {
+    Page(String),
+    Menu(MenuEvent),
+}
+
+/// Trust, tin position and how many of each find: numbers only, kept in state.txt.
+fn numbers(s: &str) -> Vec<u32> {
+    s.split_whitespace().filter_map(|n| n.parse().ok()).take(64).collect()
+}
+
+const COATS: [&str; 4] = ["Beet", "Lagoon", "Plum", "Soot"];
+const FURS: [&str; 4] = ["Marigold", "Bluebell", "Rose", "Mint"];
+
+/// Set by Windows' own notifications whenever a top-level window changes.
+static CHANGED: AtomicBool = AtomicBool::new(true);
+
+unsafe extern "system" fn window_event(_: HWINEVENTHOOK, e: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    // Object 0 is the window itself, which leaves out carets, the cursor and controls.
+    if object == 0 && child == 0 && (e != EVENT_OBJECT_LOCATIONCHANGE || GetAncestor(h, GA_ROOT) == h) {
+        CHANGED.store(true, Relaxed);
+    }
+}
+
+fn watch_windows() {
+    for (from, to) in [
+        (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+        (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+        (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
+        (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE),
+        (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+    ] {
+        let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+        unsafe { SetWinEventHook(from, to, ptr::null_mut(), Some(window_event), 0, 0, flags) };
+    }
+}
+
+struct Win {
+    id: usize,
+    r: RECT,
+}
+
+fn is_shell(h: HWND) -> bool {
+    let mut b = [0u16; 64];
+    let n = unsafe { GetClassNameW(h, b.as_mut_ptr(), 64) };
+    matches!(
+        String::from_utf16_lossy(&b[..n.max(0) as usize]).as_str(),
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
+fn is_ours(h: HWND) -> bool {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(h, &mut pid);
+        pid == GetCurrentProcessId()
+    }
+}
+
+unsafe extern "system" fn add_window(h: HWND, out: LPARAM) -> i32 {
+    let out = &mut *(out as *mut Vec<Win>);
+    if IsWindowVisible(h) == 0 || IsIconic(h) != 0 || GetWindowTextLengthW(h) == 0 {
+        return 1;
+    }
+    let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+    if ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) != 0 {
+        return 1;
+    }
+    let mut cloaked = 0u32;
+    DwmGetWindowAttribute(h, DWMWA_CLOAKED as _, &mut cloaked as *mut _ as _, 4);
+    if cloaked != 0 || is_ours(h) || is_shell(h) {
+        return 1;
+    }
+    let mut r: RECT = mem::zeroed();
+    let size = mem::size_of::<RECT>() as u32;
+    if DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS as _, &mut r as *mut _ as _, size) == 0
+        && r.right - r.left > 110
+        && r.bottom - r.top > 40
+    {
+        out.push(Win { id: h as usize, r });
+    }
+    1
+}
+
+/// Visible stretches of each window's top edge, as a JS array in page pixels.
+fn edges(area: &RECT, scale: f64) -> String {
+    let mut wins: Vec<Win> = Vec::new();
+    unsafe { EnumWindows(Some(add_window), &mut wins as *mut _ as LPARAM) };
+    let mut s = String::from("[");
+    for (i, w) in wins.iter().enumerate() {
+        let (l, r, y) = (w.r.left.max(area.left), w.r.right.min(area.right), w.r.top);
+        if r <= l || y < area.top || y >= area.bottom {
+            continue;
+        }
+        // EnumWindows goes front to back, so everything before i is on top.
+        let mut open = vec![(l, r)];
+        for o in wins[..i].iter().map(|o| &o.r).filter(|o| o.top <= y && o.bottom > y) {
+            open = open
+                .into_iter()
+                .flat_map(|(a, b)| [(a, b.min(o.left)), (a.max(o.right), b)])
+                .filter(|(a, b)| b > a)
+                .collect();
+        }
+        let x = |v: i32| (v - area.left) as f64 / scale;
+        let _ = write!(
+            s,
+            "{{id:{},x:{:.1},y:{:.1},w:{:.1},s:[",
+            w.id,
+            x(w.r.left),
+            (y - area.top) as f64 / scale,
+            (w.r.right - w.r.left) as f64 / scale
+        );
+        for (a, b) in open {
+            let _ = write!(s, "[{:.1},{:.1}],", x(a), x(b));
+        }
+        s.push_str("]},");
+    }
+    s.push(']');
+    s
+}
+
+fn monitor_info(m: HMONITOR) -> Option<MONITORINFO> {
+    unsafe {
+        let mut i: MONITORINFO = mem::zeroed();
+        i.cbSize = mem::size_of::<MONITORINFO>() as u32;
+        (GetMonitorInfoW(m, &mut i) != 0).then_some(i)
+    }
+}
+
+unsafe extern "system" fn add_monitor(m: HMONITOR, _: HDC, _: *mut RECT, out: LPARAM) -> i32 {
+    (*(out as *mut Vec<MONITORINFO>)).extend(monitor_info(m));
+    1
+}
+
+/// All screens, the primary one first.
+fn screens() -> Vec<MONITORINFO> {
+    let mut v: Vec<MONITORINFO> = Vec::new();
+    unsafe {
+        EnumDisplayMonitors(ptr::null_mut(), ptr::null(), Some(add_monitor), &mut v as *mut _ as LPARAM)
+    };
+    v.sort_by_key(|m| (m.dwFlags & 1 == 0, m.rcMonitor.left, m.rcMonitor.top));
+    v
+}
+
+fn same(a: &RECT, b: &RECT) -> bool {
+    (a.left, a.top, a.right, a.bottom) == (b.left, b.top, b.right, b.bottom)
+}
+
+/// True when a game or film fills the screen the goblins are on.
+fn fullscreen(on: &RECT) -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_null() || is_shell(h) || is_ours(h) {
+            return false;
+        }
+        let mut r: RECT = mem::zeroed();
+        GetWindowRect(h, &mut r);
+        let Some(i) = monitor_info(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST)) else {
+            return false;
+        };
+        same(&i.rcMonitor, on)
+            && same(&r, on)
+            && GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION != WS_CAPTION
+    }
+}
+
+fn main() {
+    let name: Vec<u16> = "WicklingsDesktopPet\0".encode_utf16().collect();
+    unsafe {
+        CreateMutexW(ptr::null(), 0, name.as_ptr());
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            return;
+        }
+    }
+    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Wicklings");
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("settings.txt");
+    let saved = fs::read_to_string(&file).unwrap_or_default();
+    let mut saved = saved.split_whitespace().map(|n| n.parse::<usize>().unwrap_or(0));
+    let mut coat = saved.next().unwrap_or(0).min(COATS.len() - 1);
+    let sound_on = saved.next() == Some(1);
+    let tricks_on = saved.next() != Some(0);
+    let pal_on = saved.next() != Some(0);
+    let calm_on = saved.next() == Some(1);
+    let mut fur = saved.next().unwrap_or(0).min(FURS.len() - 1);
+    let state_file = dir.join("state.txt");
+
+    let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
+    let mut screen = 0usize;
+    let first = screens()[0];
+    let (mut area, mut full) = (first.rcWork, first.rcMonitor);
+    let window = WindowBuilder::new()
+        .with_title("Wicklings")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_resizable(false)
+        .with_always_on_top(true)
+        .with_focused(false)
+        .with_visible(false)
+        .with_skip_taskbar(true)
+        .with_undecorated_shadow(false)
+        .build(&event_loop)
+        .expect("overlay window");
+    let hwnd = window.hwnd() as HWND;
+    // One pixel short, so Windows never mistakes the overlay for a full-screen app.
+    window.set_outer_position(PhysicalPosition::new(area.left, area.top));
+    window.set_inner_size(PhysicalSize::new(area.right - area.left, area.bottom - area.top - 1));
+
+    let proxy = event_loop.create_proxy();
+    let mut context = WebContext::new(Some(dir.join("webview")));
+    let webview = WebViewBuilder::new_with_web_context(&mut context)
+        .with_transparent(true)
+        .with_focused(false)
+        .with_html(include_str!("overlay.html"))
+        .with_ipc_handler(move |r| {
+            let _ = proxy.send_event(Msg::Page(r.into_body()));
+        })
+        .build(&window)
+        .expect("WebView2 is needed (it ships with Windows 11)");
+
+    let snack = MenuItem::new("Mushroom", true, None);
+    let bolt = MenuItem::new("Toss a bolt", true, None);
+    let football = MenuItem::new("Football", true, None);
+    let tennis = MenuItem::new("Tennis ball", true, None);
+    let balls = Submenu::new("Throw a ball", true);
+    let _ = balls.append_items(&[&football, &tennis]);
+    let crockery = MenuItem::new("Put out teapot and jar", true, None);
+    let clear = MenuItem::new("Clear everything away", true, None);
+    let fly = CheckMenuItem::new("Firefly on the cursor", true, false, None);
+    let sound = CheckMenuItem::new("Sound", true, sound_on, None);
+    let tricks = CheckMenuItem::new("Cursor tricks", true, tricks_on, None);
+    let pal = CheckMenuItem::new("Pyssla is here too", true, pal_on, None);
+    let calm = CheckMenuItem::new("Calm mode", true, calm_on, None);
+    let hoard = MenuItem::new("Show hoard and trust", true, None);
+    let next = MenuItem::new("Move to next screen", true, None);
+    let hide = CheckMenuItem::new("Hide the goblins", true, false, None);
+    let quit = MenuItem::new("Quit", true, None);
+    let coats: Vec<_> = (0..COATS.len())
+        .map(|i| CheckMenuItem::new(COATS[i], true, i == coat, None))
+        .collect();
+    let colour = Submenu::new("Skrutt's colour", true);
+    for k in &coats {
+        let _ = colour.append(k);
+    }
+    let furs: Vec<_> = (0..FURS.len())
+        .map(|i| CheckMenuItem::new(FURS[i], true, i == fur, None))
+        .collect();
+    let fur_menu = Submenu::new("Pyssla's colour", true);
+    for k in &furs {
+        let _ = fur_menu.append(k);
+    }
+    let menu = Menu::new();
+    let line = PredefinedMenuItem::separator;
+    let _ = menu.append_items(&[
+        &calm, &hoard, &line(), &snack, &balls, &bolt, &crockery, &clear, &line(), &fly, &tricks, &sound, &pal, &colour, &fur_menu, &line(), &next, &hide, &quit,
+    ]);
+    let proxy = event_loop.create_proxy();
+    MenuEvent::set_event_handler(Some(Arc::new(move |e| {
+        let _ = proxy.send_event(Msg::Menu(e));
+    })));
+    let tray = TrayIconBuilder::new()
+        .with_tooltip("Wicklings")
+        .with_menu(Box::new(menu.clone()))
+        .with_icon(Icon::from_resource(1, Some((32, 32))).expect("icon"))
+        .build()
+        .expect("tray icon");
+
+    let (mut ready, mut shown) = (false, false);
+    let long_ago = Instant::now() - Duration::from_secs(60);
+    let (mut checked, mut raised, mut looked, mut moved) = (long_ago, long_ago, long_ago, long_ago);
+    watch_windows();
+    let (mut pressed, mut near) = (false, true);
+    let (mut last_edges, mut last_mouse) = (String::new(), (i32::MIN, 0));
+    event_loop.run(move |event, _, flow| {
+        let _keep = (&tray, &context);
+        let run = |js: &str| {
+            let _ = webview.evaluate_script(js);
+        };
+        // Set directly: tao tracks visibility itself and would hide the window again.
+        // The window stays layered, so only the click-through bit ever changes.
+        let click_through = |on: bool| unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & !WS_EX_TRANSPARENT & !WS_EX_APPWINDOW;
+            let ex = ex | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | if on { WS_EX_TRANSPARENT } else { 0 };
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex as isize);
+            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+        };
+        match event {
+            Event::NewEvents(StartCause::Init | StartCause::ResumeTimeReached { .. }) => {
+                // Quick only while the cursor is near a goblin or a window is on the move.
+                let now = Instant::now();
+                let busy = near || now - moved < Duration::from_millis(600);
+                let wait = if !shown { 250 } else if busy { 16 } else { 50 };
+                *flow = ControlFlow::WaitUntil(now + Duration::from_millis(wait));
+                if !ready {
+                    return;
+                }
+                if now - checked > Duration::from_millis(500) {
+                    checked = now;
+                    // Follow resolution, taskbar and monitor changes.
+                    let all = screens();
+                    if let Some(m) = all.get(screen).or(all.first()) {
+                        full = m.rcMonitor;
+                        if !same(&m.rcWork, &area) {
+                            area = m.rcWork;
+                            let (w, h) = (area.right - area.left, area.bottom - area.top - 1);
+                            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+                            unsafe { SetWindowPos(hwnd, ptr::null_mut(), area.left, area.top, w, h, flags) };
+                            last_edges.clear();
+                            looked = long_ago;
+                        }
+                    }
+                    let want = !hide.is_checked() && !fullscreen(&full);
+                    if want != shown {
+                        shown = want;
+                        unsafe { ShowWindow(hwnd, if want { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+                        run(&format!("cmd('awake',{want})"));
+                    }
+                    if shown && now - raised > Duration::from_secs(2) {
+                        raised = now;
+                        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                        unsafe { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags) };
+                    }
+                }
+                if !shown {
+                    return;
+                }
+                let scale = window.scale_factor();
+                let mut p = POINT { x: 0, y: 0 };
+                unsafe { GetCursorPos(&mut p) };
+                let mut js = String::new();
+                // The one-second look is only a safety net for a missed notification.
+                if CHANGED.load(Relaxed) && now - looked > Duration::from_millis(30) || now - looked > Duration::from_secs(1) {
+                    CHANGED.store(false, Relaxed);
+                    looked = now;
+                    let e = edges(&area, scale);
+                    if e != last_edges {
+                        let _ = write!(js, "windows({e});");
+                        last_edges = e;
+                        moved = now;
+                    }
+                }
+                if (p.x, p.y) != last_mouse {
+                    last_mouse = (p.x, p.y);
+                    let (x, y) = ((p.x - area.left) as f64 / scale, (p.y - area.top) as f64 / scale);
+                    let _ = write!(js, "cursor({x:.1},{y:.1});");
+                }
+                // Only whether a mouse button is down, so Skrutt can let go of the cursor.
+                let down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 };
+                if down && !pressed {
+                    js.push_str("press();");
+                }
+                pressed = down;
+                if !js.is_empty() {
+                    run(&js);
+                }
+            }
+            Event::UserEvent(Msg::Page(m)) => match m.as_str() {
+                "ready" => {
+                    ready = true;
+                    click_through(true);
+                    let state = numbers(&fs::read_to_string(&state_file).unwrap_or_default());
+                    if state.len() > 2 {
+                        run(&format!("cmd('state',{state:?})"));
+                    }
+                    run(&format!("cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('calm',{})", sound.is_checked(), tricks.is_checked(), pal.is_checked(), calm.is_checked()));
+                }
+                "near" => near = true,
+                "far" => near = false,
+                "hot" => click_through(false),
+                "cold" => click_through(true),
+                "menu" => unsafe {
+                    menu.show_context_menu_for_hwnd(hwnd as isize, None);
+                },
+                m => {
+                    if let Some(s) = m.strip_prefix("save ") {
+                        let s: Vec<String> = numbers(s).iter().map(u32::to_string).collect();
+                        // Written beside the real file first, so a crash cannot lose the hoard.
+                        let tmp = state_file.with_extension("tmp");
+                        if fs::write(&tmp, s.join(" ")).is_ok() {
+                            let _ = fs::rename(&tmp, &state_file);
+                        }
+                    }
+                }
+            },
+            Event::UserEvent(Msg::Menu(e)) => {
+                let id = e.id();
+                let mut save = false;
+                if id == snack.id() {
+                    run("cmd('snack')");
+                } else if id == bolt.id() {
+                    run("cmd('bolt')");
+                } else if id == crockery.id() {
+                    run("cmd('crockery')");
+                } else if id == clear.id() {
+                    run("cmd('clear')");
+                } else if id == fly.id() {
+                    run(&format!("cmd('fly',{})", fly.is_checked()));
+                } else if id == sound.id() {
+                    save = true;
+                    run(&format!("cmd('sound',{})", sound.is_checked()));
+                } else if id == tricks.id() {
+                    save = true;
+                    run(&format!("cmd('tricks',{})", tricks.is_checked()));
+                } else if id == pal.id() {
+                    save = true;
+                    run(&format!("cmd('pal',{})", pal.is_checked()));
+                } else if id == calm.id() {
+                    save = true;
+                    run(&format!("cmd('calm',{})", calm.is_checked()));
+                } else if id == football.id() {
+                    run("cmd('ball','foot')");
+                } else if id == tennis.id() {
+                    run("cmd('ball','tennis')");
+                } else if id == hoard.id() {
+                    run("cmd('hoard')");
+                } else if id == next.id() {
+                    screen = (screen + 1) % screens().len().max(1);
+                } else if id == quit.id() {
+                    *flow = ControlFlow::Exit;
+                } else if let Some(i) = coats.iter().position(|k| k.id() == id) {
+                    coat = i;
+                    save = true;
+                    coats.iter().enumerate().for_each(|(j, k)| k.set_checked(j == i));
+                    run(&format!("cmd('coat',{i})"));
+                } else if let Some(i) = furs.iter().position(|k| k.id() == id) {
+                    fur = i;
+                    save = true;
+                    furs.iter().enumerate().for_each(|(j, k)| k.set_checked(j == i));
+                    run(&format!("cmd('fur',{i})"));
+                }
+                if save {
+                    let _ = fs::write(&file, format!("{coat} {} {} {} {} {fur}", sound.is_checked() as u8, tricks.is_checked() as u8, pal.is_checked() as u8, calm.is_checked() as u8));
+                }
+            }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
+            _ => {}
+        }
+    });
+}
