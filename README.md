@@ -38,6 +38,8 @@ Download `Wicklings.exe` from the [latest release](https://github.com/Allmostbif
 
 You need 64-bit Windows 11, or 64-bit Windows 10 with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
+There are also two matching [wallpapers](Wallpapers/), a sunset for the left screen and a night for the right, in 2560x1440 and 3840x2160. They are optional: the goblins walk on any background.
+
 ## Build it
 
 You need [Rust](https://rustup.rs).
