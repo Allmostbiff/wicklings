@@ -52,6 +52,7 @@ This makes `Wicklings.exe` in the project folder.
 
 - [desktop/src/main.rs](desktop/src/main.rs) is the native part: a transparent, click-through window that reports window edges and the cursor.
 - [desktop/src/overlay.html](desktop/src/overlay.html) holds the goblins: behaviour, drawing and sound.
+- [desktop/sounds/](desktop/sounds/) holds the sound effects, which are built into the program. The page sets how loud each one is.
 - [web/index.html](web/index.html) is the first version, a toy with Skrutt alone on a pretend desktop. Open it in any browser; it loads its font from Google Fonts.
 
 ## Test it

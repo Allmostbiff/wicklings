@@ -1,6 +1,6 @@
 // Behaviour tests for the goblins. Time is stepped by hand, so minutes pass in moments.
 // Run with: node tests/behaviour.mjs
-import { openPage } from './page.mjs';
+import { openPage, soundPack } from './page.mjs';
 
 const page = await openPage();
 let failed = 0;
@@ -96,6 +96,12 @@ check('and out to greet you', await page.run(`mouse = { x: 1000, y: 700 }; idle(
 check('playing with them does not count as work', await page.run(`stage(900, 1200); cmd('mode', 0); for (let i = 0; i < 30; i++) { fun = T; idle(0); for (let k = 0; k < 100; k++) step(.02); } !calmly`));
 check('calm stays calm when chosen', await page.run(`cmd('mode', 1); ${idle(40, 60)} calmly`));
 
+// Sound: every effect exists, has a level, and plays; the two-hour run below then has the sound on
+const pack = soundPack();
+check('every sound effect has a file and a level', await page.run(`JSON.stringify(Object.keys(GAIN).sort())`) === JSON.stringify(Object.keys(pack).sort()));
+await page.run(`window.PACK = ${JSON.stringify(pack)}; window.played = new Set(); window.wakeAudio = () => {};
+const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { played.add(Object.keys(loaded).find(k => loaded[k] === this.buffer) ?? 'unknown'); return start.call(this, t); };
+audio(new OfflineAudioContext(2, 44100, 44100)); sound = 1; 0`);
 const soak = JSON.parse(await page.run(`(() => {
   const L = [[one], [${uneven}]]; let bad = [], still = [0, 0], longest = 0, seen = new Set(); const last = [0, 0];
   for (const [list] of L) {
@@ -115,6 +121,9 @@ const soak = JSON.parse(await page.run(`(() => {
   return JSON.stringify({ bad: bad.length, first: bad[0], longest: Math.round(longest / 50), seen: [...seen].join(' '), built });
 })()`));
 check('two hours pass without trouble', soak.bad === 0 && soak.longest < 90, JSON.stringify(soak));
+
+const unheard = JSON.parse(await page.run(`T += 9; twinkle(); chime('goal'); clink('pebble'); JSON.stringify([...Object.keys(GAIN).filter(k => !played.has(k) && k !== 'purr_loop'), ...(played.has('unknown') ? ['unknown'] : [])])`));
+check('and every effect was heard in that time', unheard.length === 0, unheard.join(' '));
 
 await page.close();
 console.log(failed ? `${failed} failed` : 'All passed');

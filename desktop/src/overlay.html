@@ -28,9 +28,10 @@ const send=m=>window.ipc?.postMessage(m);
 const G=1900,MAXJ=640,MAXG=330,S=1.05;
 const COATS=[['Beet','#a8325f','#7a1f49','#f3a6a0'],['Lagoon','#1d8a92','#12606d','#a9e3c9'],['Plum','#6a4bb0','#473083','#d3b9f2'],['Soot','#454558','#2c2c3d','#a9a7bd']];
 
-/* sound: soft kalimba-like notes from one five-note scale, through a low-pass and a quiet echo */
+/* sound: recorded effects from desktop/sounds, which the app hands over in PACK. Without them, as when this page
+   is opened on its own, soft kalimba-like notes are made here: one five-note scale, a low-pass and a quiet echo. */
 const LOUD=[0,.5,.2,.95]; /* off, medium, quiet, loud */
-let ac,bus,purring=null,lastNote=0,nextLull=0,hush={};
+let ac,bus,fxs,purring=null,lastNote=0,nextLull=0,hush={};
 const N=[196,220,261.6,293.7,329.6,392,440,523.3,587.3,659.3];
 function audio(ctx){
  ac=ctx;bus=ctx.createGain();bus.gain.value=LOUD[sound]||.5;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1700;lp.Q.value=.3;
@@ -38,19 +39,51 @@ function audio(ctx){
  for(let k=0;k<2;k++){const d=ir.getChannelData(k);let y=0;for(let i=0;i<n;i++){y+=((R()*2-1)-y)*.25;d[i]=y*Math.pow(1-i/n,3)*Math.min(1,i/900)}}
  const echo=ctx.createConvolver();echo.buffer=ir;const wet=ctx.createGain();wet.gain.value=.4;
  bus.connect(lp);lp.connect(ctx.destination);lp.connect(echo);echo.connect(wet);wet.connect(ctx.destination);
+ /* the effects have a little room of their own, so they get much less echo */
+ fxs=ctx.createGain();fxs.gain.value=bus.gain.value;const send=ctx.createGain();send.gain.value=.22;fxs.connect(ctx.destination);fxs.connect(send);send.connect(echo);
 }
+/* How loud each effect is. What repeats a lot sits well below what happens once. */
+const GAIN={skrutt_chirp:.545,pyssla_chirp:.469,skrutt_giggle:.532,pyssla_giggle:.438,skrutt_sigh:.67,pyssla_sigh:.463,skrutt_hop:.532,pyssla_hop:.448,skrutt_jig:.356,pyssla_jig:.31,thud:.824,thud_soft:.778,boing:.815,boing_soft:.57,clink_tin:.413,clink_porcelain:.34,clink_pebble:.693,chime_build:1.062,chime_rare:.718,chime_goal:.914,munch_1:.497,munch_2:.39,tap_dig:.743,tap_tinker:.249,purr_loop:.815,bath_splash:.394,firefly_flutter:.386,door_knock:.863,lullaby_1:.255,lullaby_2:.212,lullaby_3:.17};
+const loaded={};
+function effect(n){
+ if(loaded[n])return loaded[n];const t=window.PACK?.[n];if(!t)return;
+ const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+ const v=new Int16Array(u.buffer),q=ac.createBuffer(1,v.length,22050),d=q.getChannelData(0);for(let i=0;i<v.length;i++)d[i]=v[i]/32768;
+ delete PACK[n];return loaded[n]=q;
+}
+/* play an effect; false if there is none, so the caller can make a note instead */
+function play(n,rate=1,v=1){
+ if(!sound||!ac)return true;const b=effect(n);if(!b)return false;
+ wakeAudio();const o=ac.createBufferSource(),e=ac.createGain();o.buffer=b;o.playbackRate.value=rate;e.gain.value=GAIN[n]*v;o.connect(e).connect(fxs);o.start(ac.currentTime);return true;
+}
+const any=L=>L[R()*L.length|0],about=k=>1+(R()*2-1)*k,who=n=>(g.who?'pyssla_':'skrutt_')+n;
+/* Pitches that keep the effect inside the scale C D E G A. */
+const JIG=[[['skrutt_jig',1],['skrutt_jig',.749],['skrutt_jig',.841],['skrutt_jig',1.1225]],[['pyssla_jig',1],['pyssla_jig',1],['skrutt_jig',1.1225],['skrutt_jig',1.498],['skrutt_jig',1.682]]],LULL=[['lullaby_1',1],['lullaby_1',.891],['lullaby_2',1],['lullaby_2',1.1225],['lullaby_3',1]];
+const lull=v=>play(...any(LULL),v)||note(N[R()*6|0],.02*v,3.2,0,.3);
 function wakeAudio(){lastNote=T;if(ac.state=='suspended'&&ac.resume)ac.resume()}
 function note(f,v=.1,d=1,at=0,a=.014){
  if(!sound||!ac)return;wakeAudio();const t=ac.currentTime+at,e=ac.createGain();e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(v,t+a);e.gain.setTargetAtTime(0,t+a,d/4);e.connect(bus);
  for(const[m,k]of[[1,1],[2,.16]]){const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=f*m;q.gain.value=k;o.connect(q).connect(e);o.start(t);o.stop(t+a+d*1.6)}
 }
 /* the same sound never piles up on itself */
-const once=(n,gap,f)=>()=>{const k=n+g.who;if(T-(hush[k]??-9)<gap)return;hush[k]=T;f()};
-const chirp=once('chirp',.3,()=>{note(N[5]*g.voice,.09,.8);note(N[7]*g.voice,.07,1.1,.13)}),clink=once('clink',.25,()=>{note(880,.03,1.3);note(1174.7,.014,1,.04)}),boing=once('boing',.12,()=>{note(N[1],.06,.35,0,.012);note(N[4],.02,.5,.03,.02)}),thud=once('thud',.15,()=>note(82,.15,.35,0,.012)),
- giggle=once('giggle',.8,()=>{for(let i=0;i<4;i++)note(N[6+i]*(g.who?1.2:1),.045,.6,i*.12)}),hop=once('hop',.2,()=>note(N[3]*g.voice,.035,.5,0,.03)),sigh=once('sigh',1.5,()=>{note(N[4]*g.voice,.05,.9,0,.05);note(N[2]*g.voice,.05,1.2,.28,.05)}),
- munch=once('munch',.22,()=>note(165,.04,.18,0,.02)),tap=once('tap',.35,()=>note(N[4+R()*4|0],.022,.7)),jig=once('jig',.66,()=>note(N[(g.who?4:2)+R()*4|0],.024,.8,0,.03)),chime=once('chime',.5,()=>{[2,4,5,7].forEach((n,i)=>note(N[n],.055,1.8,i*.17,.02))});
+const once=(n,gap,f)=>(...a)=>{const k=n+g.who;if(T-(hush[k]??-9)<gap)return;hush[k]=T;f(...a)};
+const chirp=once('chirp',.3,()=>{if(play(who('chirp'),about(.05)))return;note(N[5]*g.voice,.09,.8);note(N[7]*g.voice,.07,1.1,.13)}),
+ /* what is it: tin, porcelain (raised from B to C, to sit in the scale), pebble, or a bolt being kicked about */
+ clink=once('clink',.25,(k='tin')=>{if(k=='bolt'?play('clink_pebble',about(.12)*1.2,.45):play('clink_'+k,k=='porcelain'?1.0595:1))return;note(880,.03,1.3);note(1174.7,.014,1,.04)}),
+ boing=once('boing',.12,soft=>{if(play(soft?'boing_soft':'boing',about(.07)))return;note(N[1],.06,.35,0,.012);note(N[4],.02,.5,.03,.02)}),
+ thud=once('thud',.15,soft=>play(soft?'thud_soft':'thud',about(.07))||note(82,.15,.35,0,.012)),
+ giggle=once('giggle',.8,()=>{if(play(who('giggle'),about(.05)))return;for(let i=0;i<4;i++)note(N[6+i]*(g.who?1.2:1),.045,.6,i*.12)}),
+ hop=once('hop',.2,()=>play(who('hop'),about(.04))||note(N[3]*g.voice,.035,.5,0,.03)),
+ sigh=once('sigh',1.5,()=>{if(play(who('sigh'),about(.04)))return;note(N[4]*g.voice,.05,.9,0,.05);note(N[2]*g.voice,.05,1.2,.28,.05)}),
+ munch=once('munch',.42,()=>{g.bite=!g.bite;play(g.bite?'munch_1':'munch_2',about(.06)*(g.who?1.12:1))||note(165,.04,.18,0,.02)}),
+ tap=once('tap',.35,dig=>(dig?play('tap_dig',about(.14)):play('tap_tinker',any([.749,.891,1,1.189]),about(.25)))||note(N[4+R()*4|0],.022,.7)),
+ jig=once('jig',.8,()=>play(...any(JIG[g.who]))||note(N[(g.who?4:2)+R()*4|0],.024,.8,0,.03)),
+ chime=once('chime',.5,(k='build')=>{if(play('chime_'+k))return;[2,4,5,7].forEach((n,i)=>note(N[n],.055,1.8,i*.17,.02))}),
+ twinkle=once('fly',1,()=>play('firefly_flutter')),knock=once('knock',1.5,()=>play('door_knock',about(.04))||hop()),splash=once('bath',1,()=>play('bath_splash',about(.05))||clink());
 function purr(on){
- if(on&&sound&&ac&&!purring){wakeAudio();const e=ac.createGain(),tr=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain(),os=[[98,.5],[98.7,.4],[147,.16]].map(([f,v])=>{const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=f;q.gain.value=v;o.connect(q).connect(tr);return o});
+ if(on&&sound&&ac&&!purring&&effect('purr_loop')){wakeAudio();const o=ac.createBufferSource(),e=ac.createGain();o.buffer=effect('purr_loop');o.loop=true;
+  /* Pyssla purrs a little higher */o.playbackRate.value=SK.petted?1:1.335;e.gain.value=0;e.gain.setTargetAtTime(GAIN.purr_loop,ac.currentTime,.4);o.connect(e).connect(fxs);o.start(ac.currentTime);purring={e,os:[o]}}
+ else if(on&&sound&&ac&&!purring){wakeAudio();const e=ac.createGain(),tr=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain(),os=[[98,.5],[98.7,.4],[147,.16]].map(([f,v])=>{const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=f;q.gain.value=v;o.connect(q).connect(tr);return o});
   l.frequency.value=1.6;lg.gain.value=.22;tr.gain.value=.6;l.connect(lg).connect(tr.gain);e.gain.value=0;e.gain.setTargetAtTime(.17,ac.currentTime,.5);tr.connect(e).connect(bus);for(const o of[...os,l])o.start();purring={e,os:[...os,l]}}
  else if(!on&&purring){const t=ac.currentTime;purring.e.gain.cancelScheduledValues(t);purring.e.gain.setTargetAtTime(0,t,.45);for(const o of purring.os)o.stop(t+2.5);purring=null;lastNote=T}
 }
@@ -110,7 +143,7 @@ function pick(){
  const luck=1+g.trust/50,w=FINDS.map(f=>f[1]*(f[1]<5?luck:1)),sum=w.reduce((a,b)=>a+b);
  const one=()=>{let r=R()*sum;return Math.max(0,w.findIndex(v=>(r-=v)<0))};let i=one();for(let k=0;k<2&&have[i];k++)i=one();return i;
 }
-function stash(n){const first=!have[n],was=parts();have[n]=Math.min(999,have[n]+1);save();drawTin();if(!panel.hidden)showPanel();if(first)chime();else clink();puff(tinX,tinY-40,'#ffe27a',first?14:5);if(parts()>was){fresh();drawHut();cheer()}}
+function stash(n){const first=!have[n],was=parts();have[n]=Math.min(999,have[n]+1);save();drawTin();if(!panel.hidden)showPanel();if(first)chime('rare');else clink();puff(tinX,tinY-40,'#ffe27a',first?14:5);if(parts()>was){fresh();drawHut();cheer()}}
 function drawTin(){
  const w=110,h=84;tin.width=w*D;tin.height=h*D;tin.style.cssText=`width:${w}px;height:${h}px;transform:translate(${Math.round(tinX-w/2)}px,${tinY-h}px)`;
  /* what hangs on the house is no longer in the tin */
@@ -243,11 +276,11 @@ function drawNet(){
 function tally(k){ /* k: 1 for a save, 0 for a goal */
  const up=PY.out&&PY.on===-3&&['idle','steal'].includes(PY.st);net.q.push({k,t:T+(up?.9:2)});net.play=T+60;net.n[k]++;
  if(up)as(PY,()=>{set('steal',.9);mood('grin',2)});
- if(net.n[k]>4){net.over=T+7;chime();for(let i=0;i<3;i++)puff(net.x-net.d*60,net.y-150,['#ffcf5c','#f3a6a0','#a9e3c9'][i],14)}
+ if(net.n[k]>4){net.over=T+7;chime('goal');for(let i=0;i<3;i++)puff(net.x-net.d*60,net.y-150,['#ffcf5c','#f3a6a0','#a9e3c9'][i],14)}
 }
 function match(dt){
  if(!net)return;const d=net.d;
- while(net.q.length&&T>net.q[0].t){net.peb.push(net.q.shift().k);drawNet();clink()}
+ while(net.q.length&&T>net.q[0].t){net.peb.push(net.q.shift().k);drawNet();clink('pebble')}
  if(net.over&&T>net.over&&!net.q.length){net.over=0;net.peb=[];net.n=[0,0];drawNet()}
  for(const o of things){
   if(!BOUNCE[o.k])continue;
@@ -261,7 +294,7 @@ function match(dt){
    if(Math.abs(SK.x-net.kx)<60&&SK.st=='idle'&&SK.on!=null&&high<215){
     o.save=R()<(v>1400?.4:v>800?.52:.68);as(SK,()=>{g.goal=null;g.dir=-d;const h=clamp(high-58,0,125)*(o.save?1:.35);if(h>12||R()<.5){g.vy=-clamp((Math.max(h,14)+G*t*t/2)/t,220,900);g.vx=o.save?0:d*40;g.on=null;g.sq=-.2;set('air')}mood(o.save?'grin':'shock',1.2)})}}
   if(o.save&&far<26){o.save=o.mine=false;o.x=net.kx-d*28;o.on=null;o.vx=-d*(300+R()*300);o.vy=-300-R()*200;o.va=o.vx/o.r;boing();puff(o.x,o.y-o.r,'#fff1a0',8);as(SK,()=>{mood('grin',2);giggle()});tally(1);continue}
-  if((net.x-o.x)*d<=0&&o.y>net.y-186){o.net=T+1.7;if(o.mine&&!net.over){chime();puff(net.x+d*40,net.y-90,'#8fb8f0',18);as(SK,()=>mood('dizzy',1.6));tally(0)}}
+  if((net.x-o.x)*d<=0&&o.y>net.y-186){o.net=T+1.7;if(o.mine&&!net.over){chime('goal');puff(net.x+d*40,net.y-90,'#8fb8f0',18);as(SK,()=>mood('dizzy',1.6));tally(0)}}
  }
 }
 
@@ -324,8 +357,8 @@ window.cmd=(k,v)=>{
  if(k=='ball'){things=things.filter(o=>o.k!=v);const d=R()<.5?-1:1;const s=at(SK.x,SK.y);things.push(thing(v,d>0?s.x+40:s.x+s.w-40,Math.max(s.y+60,s.y+s.h-620),{vx:d*(380+R()*320),vy:-200,va:d*9,play:T+45}));wake()}
  if(k=='crockery'){things=things.filter(o=>o.k!='teapot'&&o.k!='jar');const P=plats(),hi=above(P).length?above(P):P;for(const n of['teapot','jar']){const p=hi[R()*hi.length|0];things.push(thing(n,someX(p),p.y-30))}}
  if(k=='clear'){if(ptr?.o)ptr=null;for(const o of things)if(o.k=='find')stash(o.n);things=[];each(()=>{g.goal=null;g.lug=null;if(g.st=='eat')set('idle',.3)})}
- if(k=='fly'){fly=v?{x:mouse.x,y:mouse.y-46,rest:0}:null;if(v)wake()}
- if(k=='sound'){const was=sound;sound=v;if(v)try{if(!ac)audio(new AudioContext());else bus.gain.value=LOUD[v];wakeAudio();if(was!==v)as(SK,chirp)}catch{}else{if(purring)purr(false);setTimeout(()=>{if(!sound)ac?.suspend()},2600)}}
+ if(k=='fly'){fly=v?{x:mouse.x,y:mouse.y-46,rest:0}:null;if(v){wake();twinkle()}}
+ if(k=='sound'){const was=sound;sound=v;if(v)try{if(!ac)audio(new AudioContext());else bus.gain.value=fxs.gain.value=LOUD[v];wakeAudio();if(was!==v)as(SK,chirp)}catch{}else{if(purring)purr(false);setTimeout(()=>{if(!sound)ac?.suspend()},2600)}}
  if(k=='fur')fur=FURS[v]?v:0;
  if(k=='mode'){const was=mode;mode=v;busy=0;if(away){away=false;settle(false)}if(v!==was||v==1){settle(v==1);if(v==2)wake()}}
  if(k=='quiet'){quiet=v;if(v)headHome();else each(()=>{if(['sleep','in'].includes(g.st)){set('idle',.3+R());mood('grin',2)}g.goal=null})}
@@ -440,9 +473,9 @@ function arrive(q){
  else if(q.act=='snuggle'){const o=other();if(o.st=='sleep'&&o.on===g.on&&Math.abs(o.x-g.x)<80){g.dir=Math.sign(o.x-g.x)||1;o.t=Math.max(o.t,calmly?35:11);set('sleep',o.t+3)}else set('idle',1)}
  else if(q.act=='boo'){const o=other();if(o.on===g.on&&Math.abs(o.x-g.x)<90&&['idle','sleep','steal'].includes(o.st)){g.sq=-.3;mood('grin',3);giggle();set('idle',2);as(o,()=>{tip(g.x<SK.x?-6:6);g.spin=0;g.hideNext=true})}else set('idle',.5)}
  else if(q.act=='lift'){things=things.filter(o=>o!==q.o);g.lug=q.o.k;g.think=.4;set('idle',.4);hop()}
- else if(q.act=='place'){const k=g.lug;g.lug=null;if(k)things.push(thing(k,clamp(g.x+g.dir*30,20,W-20),g.y-6,{leave:T+60,rest:T+12}));clink();mood('grin',2);set('idle',1.5)}
+ else if(q.act=='place'){const k=g.lug;g.lug=null;const p=under(plats(),g.on,g.x)||{x1:20,x2:W-20};if(k)things.push(thing(k,clamp(g.x+g.dir*30,p.x1,p.x2),g.y-6,{leave:T+60,rest:T+12}));BOUNCE[k]?boing(true):clink('porcelain');mood('grin',2);set('idle',1.5)}
  else if(q.act=='dust')set('steal',2.6)
- else if(q.act=='kick'){const f=other();if(f.out&&f.on===g.on&&Math.abs(f.x-g.x)>90)g.dir=Math.sign(f.x-g.x);const o=q.o,b=BOUNCE[o.k],k=g.who?.72:1;o.vx=g.dir*(230+R()*(b?330:220))*k;o.vy=b?-(260+R()*330)*k:-260;o.va=o.vx/o.r;o.on=null;g.sq=-.12;if(R()<.3)mood('grin',1.2);q.o.kicks=(q.o.kicks||0)+1;if(b)tire(o);else if(o.kicks>8)o.bored=true;b?boing():clink();g.think=.15;set('idle',.35)}
+ else if(q.act=='kick'){const f=other();if(f.out&&f.on===g.on&&Math.abs(f.x-g.x)>90)g.dir=Math.sign(f.x-g.x);const o=q.o,b=BOUNCE[o.k],k=g.who?.72:1;o.vx=g.dir*(230+R()*(b?330:220))*k;o.vy=b?-(260+R()*330)*k:-260;o.va=o.vx/o.r;o.on=null;g.sq=-.12;if(R()<.3)mood('grin',1.2);q.o.kicks=(q.o.kicks||0)+1;if(b)tire(o);else if(o.kicks>8)o.bored=true;b?boing():clink('bolt');g.think=.15;set('idle',.35)}
  else if(q.act=='shove'){q.o.vx=g.dir*130;set('idle',.35);g.shove=q.o;g.shoveT=7;mood('grin')}
  else if(q.act=='tinker')set('steal',2.2);
  else if(q.act=='dig'){set('steal',3);g.dig=true}
@@ -450,8 +483,8 @@ function arrive(q){
  else if(q.act=='stash'){if(Math.abs(g.x-tinX)<90){g.dir=Math.sign(tinX-g.x)||1;const n=g.carry;g.carry=null;g.keep=false;if(n!=null)stash(n);mood('grin',2)}set('idle',1)}
  else if(q.act=='give'){const n=g.carry;g.carry=null;things.push(thing('find',g.x+g.dir*34*S,g.y-50*S,{n,gift:true,vx:g.dir*40,vy:-160}));mood('grin',4);chirp();set('idle',4)}
  else if(q.act=='nap')set('sleep',nap());
- else if(q.act=='home'){if(!part(ROOF)){set('idle',.5);return}g.x=hutX();set('in',nap()*1.6);hop()}
- else if(q.act=='bath'){if(!part(BATH)){set('idle',.5);return}g.x=bathX();g.dir=-hd;set('bath',12+R()*12);mood(g.who?'grin':'want',g.who?30:5);clink();puff(g.x,g.y-46,'#a9dcef',12)}
+ else if(q.act=='home'){if(!part(ROOF)){set('idle',.5);return}g.x=hutX();set('in',nap()*1.6);knock()}
+ else if(q.act=='bath'){if(!part(BATH)){set('idle',.5);return}g.x=bathX();g.dir=-hd;set('bath',12+R()*12);mood(g.who?'grin':'want',g.who?30:5);splash();puff(g.x,g.y-46,'#a9dcef',12)}
  else if(q.act=='take'){const L=have.flatMap((n,i)=>n>1?[i]:[]);set('idle',.5);if(L.length&&Math.abs(g.x-tinX)<90){g.dir=hd;g.brick=L[R()*L.length|0];clink();g.think=.3}}
  else if(q.act=='build'){g.dir=Math.sign(hutX()-g.x)||1;set('steal',2.6);g.make=true}
  else if(q.act=='greet'){g.hops=3;mood('grin',3);g.who?chirp():giggle();set('idle',.1)}
@@ -513,9 +546,9 @@ function live(dt,P){
   if(g.x<18||g.x>W-18){g.x=clamp(g.x,18,W-18);g.vx*=-.4}
   if(q?.cur){if(Math.hypot(mouse.x-g.x,mouse.y+14-(g.y-96*S))<52*S){g.pounce=null;g.spin=0;
    if(q.cur=='hang'){set('hang',5+R()*6);g.ang=clamp(g.vx*-.002,-.5,.5);g.dir=1;chirp()}else{g.fake=10;g.think=.1;puff(mouse.x,mouse.y+10,'#fff3df',8);mood('grin',3);giggle();g.vx*=.3}}}
-  else if(fly&&q&&Math.hypot(fly.x-g.x,fly.y-(g.y-55*S))<46*S){puff(fly.x,fly.y,'#fff1a0',12);fly.rest=2;mood('grin');giggle();g.pounce=null;bond(.5)}
+  else if(fly&&q&&Math.hypot(fly.x-g.x,fly.y-(g.y-55*S))<46*S){puff(fly.x,fly.y,'#fff1a0',12);fly.rest=2;mood('grin');twinkle();g.pounce=null;bond(.5)}
   if(g.st=='air'&&g.vy>0)for(const p of P)if(p.id!==g.ign&&stops(P,p,g.x,g.y,py)){
-   const hard=g.vy>1100;g.y=p.y;g.on=p.id;g.vx=g.vy=g.spin=g.ang=0;g.ign=null;g.pounce=null;g.sq=hard?.4:.22;if(!g.hops)thud();if(g.hideNext){g.hideNext=false;mood('hide',3);g.sulk=5}
+   const hard=g.vy>1100;g.y=p.y;g.on=p.id;g.vx=g.vy=g.spin=g.ang=0;g.ign=null;g.pounce=null;g.sq=hard?.4:.22;if(!g.hops)thud(g.who||!hard);if(g.hideNext){g.hideNext=false;mood('hide',3);g.sulk=5}
    if(hard){puff(g.x,g.y,'#ffe3c0',8);if(g.mood!='hide')mood('dizzy',1.3);set('idle',1.1)}else set('idle',g.hops?.09:g.goal||g.fake?.05:.3);break}
  }else if(g.st=='idle'){
   if(g.sulk>0&&!g.goal&&!g.moving&&Math.abs(mouse.x-g.x)>12)g.dir=mouse.x>g.x?-1:1;
@@ -524,7 +557,7 @@ function live(dt,P){
   if(g.hops>0&&g.t<=0&&g.pet<.15&&!g.sulk){const p=under(P,g.on,g.x);g.hops--;if(p){if(g.x+g.dir*50<p.x1||g.x+g.dir*50>p.x2)g.dir*=-1;g.goal=null;leap(clamp(g.x+g.dir*46,p.x1,p.x2),g.y,20);g.petted=false;return}}
   if(T>(g.peek||0)){g.peek=T+.5;if((!g.goal||['rest','dust','tinker','tumble','snuggle','nap'].includes(g.goal.act))&&!g.sulk&&!tag&&g.carry==null&&!g.lug&&!g.fake&&R()<.6&&toy()){g.goal=null;g.ang=Math.atan2(Math.sin(g.ang),Math.cos(g.ang));g.think=Math.min(g.think,0)}}
   if(g.t<=0&&g.pet<.15)brain(dt);if(g.pet>.15){if(g.goal?.act!='stash')g.goal=null;g.think=1}}
- else if(g.st=='in'){if(!quiet&&!away&&(g.t-=dt)<=0){set('idle',.6);g.think=.3;mood('grin',1.5);hop()}else if(sound&&T>nextLull){nextLull=T+6+R()*8;note(N[R()*6|0],.014,3.2,0,.3)}}
+ else if(g.st=='in'){if(!quiet&&!away&&(g.t-=dt)<=0){set('idle',.6);g.think=.3;mood('grin',1.5);hop()}else if(sound&&T>nextLull){nextLull=T+6+R()*8;lull(.7)}}
  else if(g.st=='crouch'){g.sq=.2;g.t-=dt;if(g.t<=0){
   const q=g.pounce;if(q&&(q.cur?tricks:fly)){const x=q.cur?mouse.x:fly.x,y=q.cur?mouse.y+14+96*S:fly.y+40*S;leap(g.x+2*clamp(x-g.x,-110,110),g.y,clamp(g.y-y+12,40,MAXJ));g.pounce=q}
   else if(g.next&&!q)leap(g.next.x,g.next.y);else{g.pounce=null;set('idle',.2)}}}
@@ -532,9 +565,9 @@ function live(dt,P){
   g.t-=dt;
   if(g.st=='eat'&&R()<dt*9){puff(g.x+g.dir*20*S,g.y-g.tall*.34*S,'#ffd9c9',2);munch()}
   if(g.st=='bath'&&R()<dt*1.2)puff(g.x+(R()-.5)*40,g.y-50,'#cfeef5',2);
-  if(g.st=='steal'&&R()<dt*8){puff(g.x+g.dir*24*S,g.y-8,g.dig||g.make?'#c9a57e':g.who?'#fff3df':'#ffe27a',3);tap()}
+  if(g.st=='steal'&&R()<dt*8){puff(g.x+g.dir*24*S,g.y-8,g.dig||g.make?'#c9a57e':g.who?'#fff3df':'#ffe27a',3);tap(g.dig)}
   if(g.st=='dance'){g.sq=Math.sin(T*9.5+g.who*1.6)*.1;g.dir=(Math.floor(T*1.5)%2?1:-1)*(g.who?-1:1);if(R()<dt*2.5)puff(g.x,g.y-g.tall*S,['#ffcf5c','#f3a6a0','#a9e3c9'][R()*3|0],1);jig();if(other().st!='dance')set('idle',.4)}
-  if(g.st=='sleep'){if(fly&&fly.rest<=0&&!g.who)set('idle',.1);else if(sound&&T>nextLull){nextLull=T+5+R()*6;note(N[R()*6|0],.02,3.2,0,.3)}}
+  if(g.st=='sleep'){if(fly&&fly.rest<=0&&!g.who)set('idle',.1);else if(sound&&T>nextLull){nextLull=T+5+R()*6;lull(1)}}
   if(g.t<=0&&g.st!='idle'){
    if(g.st=='eat'){things=things.filter(o=>o!==g.food);g.sulk=0;bond(T-g.fed>60?3:.5);g.fed=T;mood('grin',2);chirp()}
    if(g.make){const n=g.brick;g.brick=null;g.make=false;if(n!=null&&have[n]>1&&hutOn)raise(n);mood('grin',2)}
@@ -559,7 +592,7 @@ function step(dt){
   const py=o.y,px=o.x;
   if(o.on!=null){o.x+=o.vx*dt;o.vx*=Math.pow(o.k=='bolt'?.45:round(o)?.6:.12,dt);if(round(o))o.a+=o.vx*dt/o.r;else{o.a*=Math.pow(.01,dt);if(Math.abs(o.a)<.004)o.a=0}if(Math.abs(o.vx)<(round(o)?9:4))o.vx=0;if(!under(P,o.on,o.x)){o.on=null;o.vy=0;o.va=o.vx*.02}}
   else{o.vy=Math.min(o.vy+G*dt,1900);o.x+=o.vx*dt;o.y+=o.vy*dt;o.a+=o.va*dt;
-   if(o.vy>0)for(const p of P)if(stops(P,p,o.x,o.y,py)){if(p.f&&py>p.y+6&&ground(px,py)>p.y+6){o.x=px;o.y=py;o.vx*=-.5;o.va*=-1;break} /* the side of a higher floor */o.y=p.y;const b=BOUNCE[o.k];if(b&&o.vy>170){boing();o.vy*=-b;o.vx*=.93;o.va=o.vx/o.r}else if(!b&&o.vy>420){o.vy*=-.3;o.vx*=.7;o.va*=.5;if(o.k!='snack')clink()}else{o.on=p.id;o.vy=0;o.va=0}break}}
+   if(o.vy>0)for(const p of P)if(stops(P,p,o.x,o.y,py)){if(p.f&&py>p.y+6&&ground(px,py)>p.y+6){o.x=px;o.y=py;o.vx*=-.5;o.va*=-1;break} /* the side of a higher floor */o.y=p.y;const b=BOUNCE[o.k];if(b&&o.vy>170){boing(o.vy<620);o.vy*=-b;o.vx*=.93;o.va=o.vx/o.r}else if(!b&&o.vy>420){o.vy*=-.3;o.vx*=.7;o.va*=.5;if(o.k=='teapot'||o.k=='jar')clink('porcelain');else if(o.k!='snack')clink(o.k=='bolt'?'bolt':'tin')}else{o.on=p.id;o.vy=0;o.va=0}break}}
   if(o.x<o.r||o.x>W-o.r){o.x=clamp(o.x,o.r,W-o.r);o.vx*=BOUNCE[o.k]?-.8:-.5;o.va*=-1}
   /* a ball that drops on someone's head gets headed on, towards the other one if possible */
   if(BOUNCE[o.k]&&o.on==null&&o.vy>60&&T>(o.headT||0)&&T>(o.rest||0))each(()=>{if(!['idle','dance'].includes(g.st)||g.lug||Math.abs(o.x-g.x)>26||Math.abs(o.y-(g.y-g.tall*S))>28)return;

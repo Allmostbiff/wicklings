@@ -1,6 +1,6 @@
 // Opens desktop/src/overlay.html in a headless Edge or Chrome, with no extra packages.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -39,4 +39,14 @@ export async function openPage(width = 1920, height = 1040) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
   return { run, send, sleep, close: async () => { const gone = new Promise(r => browser.once('exit', r)); await send('Browser.close'); await Promise.race([gone, sleep(3000)]); browser.kill(); tidy(); } };
+}
+
+/** The sound effects, the way build.rs hands them to the page. */
+export function soundPack() {
+  const dir = join(root, 'desktop/sounds'), pack = {};
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.wav'))) {
+    const wav = readFileSync(join(dir, f));
+    pack[f.slice(0, -4)] = wav.subarray(wav.indexOf('data') + 8).toString('base64');
+  }
+  return pack;
 }

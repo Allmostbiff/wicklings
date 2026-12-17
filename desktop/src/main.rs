@@ -353,6 +353,7 @@ fn main() {
     let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_transparent(true)
         .with_focused(false)
+        .with_initialization_script(include_str!(concat!(env!("OUT_DIR"), "/sounds.js")))
         .with_html(include_str!("overlay.html"))
         .with_ipc_handler(move |r| {
             let _ = proxy.send_event(Msg::Page(r.into_body()));
