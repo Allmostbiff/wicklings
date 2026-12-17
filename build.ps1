@@ -3,6 +3,8 @@
 $ErrorActionPreference = 'Stop'
 $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
 $flags = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$PSScriptRoot=wicklings")
+# Build the Visual C++ runtime in, so the program runs on a PC that does not have it.
+$flags += '-Ctarget-feature=+crt-static'
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 Push-Location (Join-Path $PSScriptRoot 'desktop')
 try {

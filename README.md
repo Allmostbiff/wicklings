@@ -36,7 +36,7 @@ Wicklings needs to know where your windows are, where the cursor is, whether a m
 
 Download `Wicklings.exe` from the [latest release](https://github.com/Allmostbiff/wicklings/releases/latest) and run it. There is nothing to install: choose **Quit** in the menu to stop. The program is not signed, so Windows may warn you the first time.
 
-You need Windows 11, or Windows 10 with the WebView2 runtime.
+You need 64-bit Windows 11, or 64-bit Windows 10 with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ## Build it
 
