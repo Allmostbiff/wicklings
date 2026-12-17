@@ -4,6 +4,8 @@ Two small goblins that live on your Windows desktop. They climb your windows, pl
 
 ![Skrutt and Pyssla by their mushroom house, with a football goal at the other end](docs/wicklings.png)
 
+**[Download for Windows](https://github.com/Allmostbiff/wicklings/releases/latest/download/Wicklings.exe)**
+
 **Skrutt** has one crooked horn, a glowing lantern tail and no manners. Skrutt shoves teapots off ledges, digs up treasures and hangs from your cursor.
 
 **Pyssla** is small, shy and tidy. She carries the teapot back up, puts loose treasures in the tin and shares her mushrooms.
