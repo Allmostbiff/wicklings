@@ -1,6 +1,6 @@
 [package]
 name = "wicklings"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "Two small goblins that live on your Windows desktop"
 license = "MIT"
@@ -15,7 +15,7 @@ strip = true
 [dependencies]
 tao = "0.38.0"
 tray-icon = "0.28.0"
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_Security"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_Security"] }
 wry = "0.58.2"
 
 [build-dependencies]

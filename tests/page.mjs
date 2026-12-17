@@ -15,8 +15,8 @@ function browserPath() {
 }
 
 export async function openPage(width = 1920, height = 1040) {
-  const profile = join(root, 'tests/out/profile'), port = 9400 + Math.floor(Math.random() * 400);
-  rmSync(profile, { recursive: true, force: true });
+  const port = 9400 + Math.floor(Math.random() * 400), profile = join(root, `tests/out/profile-${port}`);
+  const tidy = () => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* left for next time; git ignores it */ } };
   mkdirSync(profile, { recursive: true });
   const browser = spawn(browserPath(), ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', pathToFileURL(join(root, 'desktop/src/overlay.html')).href], { stdio: 'ignore' });
   let target;
@@ -32,11 +32,11 @@ export async function openPage(width = 1920, height = 1040) {
   socket.onmessage = m => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); waiting.delete(d.id); };
   const send = (method, params = {}) => new Promise(r => { waiting.set(++id, r); socket.send(JSON.stringify({ id, method, params })); });
   const run = async expression => {
-    const { result } = await send('Runtime.evaluate', { expression, returnByValue: true });
+    const { result } = await send('Runtime.evaluate', { expression: `{ ${expression}\n}`, returnByValue: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'page error');
     return result.result.value;
   };
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
-  return { run, send, sleep, close: async () => { await send('Browser.close'); browser.kill(); } };
+  return { run, send, sleep, close: async () => { const gone = new Promise(r => browser.once('exit', r)); await send('Browser.close'); await Promise.race([gone, sleep(3000)]); browser.kill(); tidy(); } };
 }

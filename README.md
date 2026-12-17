@@ -1,8 +1,8 @@
 # Wicklings
 
-Two small goblins that live on your Windows desktop. They climb your windows, play ball, hoard treasures and nap in a pile.
+Two small goblins that live on your Windows desktop. They climb your windows, play ball, hoard treasures and build themselves a house.
 
-![Skrutt and Pyssla playing with a football on top of a window](docs/wicklings.png)
+![Skrutt and Pyssla by their mushroom house, with a football goal at the other end](docs/wicklings.png)
 
 **Skrutt** has one crooked horn, a glowing lantern tail and no manners. Skrutt shoves teapots off ledges, digs up treasures and hangs from your cursor.
 
@@ -12,24 +12,41 @@ Two small goblins that live on your Windows desktop. They climb your windows, pl
 
 - **Stroke** a goblin with the mouse, or drag to pick one up.
 - **Move, shake or close a window** they are standing on.
-- **Right-click** a goblin, or use the tray icon, for mushrooms, balls, crockery, a firefly, colours and sound.
-- **Throw a ball** by grabbing it, swinging and letting go.
-- **Click the tin** to see the hoard and how much each goblin trusts you.
-- **Calm mode** keeps them quiet while you work.
+- **Right-click** a goblin, or use the tray icon, for mushrooms, balls, crockery, a firefly, colours, volume and settings.
+- **Throw a ball** by grabbing it, swinging and letting go. It can fly from one screen to the next.
+- **Put up the football goal**: you throw, Skrutt keeps goal, and Pyssla sits on top and lays a pebble for every goal and save. First to five.
+- **Click the tin** to see the hoard, the house and how much each goblin trusts you. **Drag the tin** to move the house.
+
+## The house
+
+Spare treasures become building material. A floor and walls come first, then a mushroom roof to nap under, and later a lookout, a teacup bath and much more. Some parts wait for the right find: the doorknob is a brass button. The last part takes a few weeks.
+
+## When you work
+
+- **Automatic mood** (the default) keeps them calm while you use the PC and livelier when you pause. After five minutes away they go home, and they run out to greet you when you come back. You can also pick calm or lively yourself.
+- **Rest the cursor** on a goblin, or click it once, and it lets your clicks through and steps aside.
+- **Send them home** when you need the desk to yourself.
+- **Screen sharing, recordings and screenshots** leave them out. Turn that off under **Settings** to take pictures of them.
 
 ## Privacy
 
-Wicklings needs to know where your windows are, where the cursor is and whether a mouse button is down. It checks whether a window has a title, to skip invisible helper windows, but never reads the title, the window's contents or the keyboard. It never moves or closes a window, and has no network code of its own. The hoard and settings are saved in `%LOCALAPPDATA%\Wicklings`.
+Wicklings needs to know where your windows are, where the cursor is, whether a mouse button is down and how long ago you last used the mouse or keyboard. It checks whether a window has a title, to skip invisible helper windows, but never reads the title, the window's contents or the keyboard. It never moves or closes a window, and has no network code of its own. The hoard and settings are saved in `%LOCALAPPDATA%\Wicklings`. **Start with Windows** is off until you turn it on, and adds one entry to your own startup list.
+
+## Get it
+
+Download `Wicklings.exe` from the [latest release](https://github.com/Allmostbiff/wicklings/releases/latest) and run it. There is nothing to install: choose **Quit** in the menu to stop. The program is not signed, so Windows may warn you the first time.
+
+You need Windows 11, or Windows 10 with the WebView2 runtime.
 
 ## Build it
 
-You need Windows 11 (or Windows 10 with the WebView2 runtime) and [Rust](https://rustup.rs).
+You need [Rust](https://rustup.rs).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-This makes `Wicklings.exe` in the project folder. There is nothing to install: run it to start, and choose **Quit** in the menu to stop.
+This makes `Wicklings.exe` in the project folder.
 
 ## How it works
 
@@ -43,13 +60,14 @@ The tests need [Node.js](https://nodejs.org) 22 or later and Edge or Chrome.
 
 ```powershell
 node tests/behaviour.mjs
+cd desktop; cargo test --release
 ```
 
 ## Known limits
 
-- The goblins stay on one screen at a time. **Move to next screen** in the menu takes them to another.
-- With a maximised window in front, they can only walk along the taskbar.
-- A goblin standing in front of a button catches the click.
+- With a maximised window in front, they only have the bottom of the screen, their house and the goal to climb on.
+- A goblin you have only just reached with the cursor still catches the first click.
+- On screens with different scaling, the goblins look larger on one than on the other.
 
 ## Licence
 

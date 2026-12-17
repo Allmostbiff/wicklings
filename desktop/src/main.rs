@@ -2,6 +2,7 @@
 //! Wicklings: Skrutt and Pyssla live in a transparent, click-through overlay above the desktop. This side
 //! reports the cursor and window edges; overlay.html does the behaviour and drawing.
 //! Window positions only: titles and contents are never read, windows never changed.
+//! For automatic calm mode it also reads how long ago the mouse or keyboard was used, not what was typed.
 use std::{
     fmt::Write,
     fs, mem,
@@ -28,15 +29,16 @@ use windows_sys::Win32::{
     Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, POINT, RECT},
     Graphics::{
         Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS},
-        Gdi::{
-            EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO,
-            MONITOR_DEFAULTTONEAREST,
-        },
+        Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
     },
-    System::Threading::{CreateMutexW, GetCurrentProcessId},
+    System::{
+        Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ},
+        SystemInformation::GetTickCount,
+        Threading::{CreateMutexW, GetCurrentProcessId},
+    },
     UI::{
         Accessibility::{SetWinEventHook, HWINEVENTHOOK},
-        Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+        Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON, VK_RBUTTON},
         WindowsAndMessaging::*,
     },
 };
@@ -54,6 +56,56 @@ fn numbers(s: &str) -> Vec<u32> {
 
 const COATS: [&str; 4] = ["Beet", "Lagoon", "Plum", "Soot"];
 const FURS: [&str; 4] = ["Marigold", "Bluebell", "Rose", "Mint"];
+/// The numbers saved and sent to the page. Automatic is 0 and medium is 1, so older settings still fit.
+const MOODS: [&str; 3] = ["Automatic", "Calm", "Lively"];
+const VOLUMES: [(&str, usize); 4] = [("Off", 0), ("Quiet", 2), ("Medium", 1), ("Loud", 3)];
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+/// Start with Windows: one value in the user's own Run key, only there while the menu item is ticked.
+const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+fn run_command() -> String {
+    format!("\"{}\"", std::env::current_exe().unwrap_or_default().display())
+}
+
+fn starts_with_windows(name: &str) -> bool {
+    let mut b = [0u16; 1024];
+    let mut n = mem::size_of_val(&b) as u32;
+    let found = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), wide(name).as_ptr(), RRF_RT_REG_SZ, ptr::null_mut(), b.as_mut_ptr() as _, &mut n)
+    };
+    let text = String::from_utf16_lossy(&b[..(n as usize / 2).min(b.len())]);
+    // A copy of the program in another folder does not count as this one.
+    found == 0 && text.trim_end_matches('\0').eq_ignore_ascii_case(&run_command())
+}
+
+fn start_with_windows(name: &str, on: bool) {
+    let (key, name, value) = (wide(RUN), wide(name), wide(&run_command()));
+    unsafe {
+        if on {
+            RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, value.as_ptr() as _, value.len() as u32 * 2);
+        } else {
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
+        }
+    }
+}
+
+/// Seconds since the mouse or keyboard was last used.
+fn idle_seconds() -> u32 {
+    let mut i = LASTINPUTINFO { cbSize: mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe {
+        GetLastInputInfo(&mut i);
+        GetTickCount().wrapping_sub(i.dwTime) / 1000
+    }
+}
+
+/// Leaves the goblins out of screen sharing, recordings and screenshots, while they stay on the screen itself.
+fn hide_from_capture(h: HWND, on: bool) {
+    unsafe { SetWindowDisplayAffinity(h, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) };
+}
 
 /// Set by Windows' own notifications whenever a top-level window changes.
 static CHANGED: AtomicBool = AtomicBool::new(true);
@@ -125,10 +177,15 @@ unsafe extern "system" fn add_window(h: HWND, out: LPARAM) -> i32 {
     1
 }
 
-/// Visible stretches of each window's top edge, as a JS array in page pixels.
-fn edges(area: &RECT, scale: f64) -> String {
+/// Front to back.
+fn all_windows() -> Vec<Win> {
     let mut wins: Vec<Win> = Vec::new();
     unsafe { EnumWindows(Some(add_window), &mut wins as *mut _ as LPARAM) };
+    wins
+}
+
+/// Visible stretches of each window's top edge, as a JS array in page pixels.
+fn edges(wins: &[Win], area: &RECT, scale: f64) -> String {
     let mut s = String::from("[");
     for (i, w) in wins.iter().enumerate() {
         let (l, r, y) = (w.r.left.max(area.left), w.r.right.min(area.right), w.r.top);
@@ -189,8 +246,16 @@ fn same(a: &RECT, b: &RECT) -> bool {
     (a.left, a.top, a.right, a.bottom) == (b.left, b.top, b.right, b.bottom)
 }
 
-/// True when a game or film fills the screen the goblins are on.
-fn fullscreen(on: &RECT) -> bool {
+/// True when a game or film fills this screen, also when you are working on another one.
+fn fullscreen(m: &MONITORINFO, wins: &[Win]) -> bool {
+    let fills = |h: HWND, r: &RECT| unsafe {
+        same(r, &m.rcMonitor) && GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION != WS_CAPTION
+    };
+    let w = &m.rcWork;
+    let front = wins.iter().find(|o| o.r.left <= w.left && o.r.top <= w.top && o.r.right >= w.right && o.r.bottom >= w.bottom);
+    if front.is_some_and(|o| fills(o.id as HWND, &o.r)) {
+        return true;
+    }
     unsafe {
         let h = GetForegroundWindow();
         if h.is_null() || is_shell(h) || is_ours(h) {
@@ -198,13 +263,47 @@ fn fullscreen(on: &RECT) -> bool {
         }
         let mut r: RECT = mem::zeroed();
         GetWindowRect(h, &mut r);
-        let Some(i) = monitor_info(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST)) else {
-            return false;
-        };
-        same(&i.rcMonitor, on)
-            && same(&r, on)
-            && GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION != WS_CAPTION
+        fills(h, &r)
     }
+}
+
+/// The smallest rectangle around the work areas of these screens.
+fn around(list: &[(usize, MONITORINFO)]) -> RECT {
+    let mut a = list[0].1.rcWork;
+    for (_, m) in list {
+        let w = &m.rcWork;
+        a = RECT { left: a.left.min(w.left), top: a.top.min(w.top), right: a.right.max(w.right), bottom: a.bottom.max(w.bottom) };
+    }
+    a
+}
+
+/// `screens(...)` for the page: where the overlay starts, then each screen in page pixels.
+fn layout(list: &[(usize, MONITORINFO)], area: &RECT, scale: f64) -> String {
+    let mut s = format!("screens({:.1},{:.1},[", area.left as f64 / scale, area.top as f64 / scale);
+    for (n, m) in list {
+        let w = &m.rcWork;
+        // One pixel short at the bottom, like the overlay itself.
+        let bottom = w.bottom.min(area.bottom - 1);
+        let p = |v: i32| v as f64 / scale;
+        let _ = write!(s, "{{n:{n},x:{:.1},y:{:.1},w:{:.1},h:{:.1}}},", p(w.left - area.left), p(w.top - area.top), p(w.right - w.left), p(bottom - w.top));
+    }
+    s.push_str("]);");
+    s
+}
+
+/// Tick one item of a group and clear the rest.
+fn pick(group: &[CheckMenuItem], i: usize) {
+    group.iter().enumerate().for_each(|(j, k)| k.set_checked(j == i));
+}
+
+/// A submenu where one item is ticked.
+fn choices<'a>(title: &str, names: impl Iterator<Item = &'a str>, on: usize) -> (Submenu, Vec<CheckMenuItem>) {
+    let items: Vec<_> = names.enumerate().map(|(i, n)| CheckMenuItem::new(n, true, i == on, None)).collect();
+    let menu = Submenu::new(title, true);
+    for k in &items {
+        let _ = menu.append(k);
+    }
+    (menu, items)
 }
 
 fn main() {
@@ -219,19 +318,18 @@ fn main() {
     let _ = fs::create_dir_all(&dir);
     let file = dir.join("settings.txt");
     let saved = fs::read_to_string(&file).unwrap_or_default();
-    let mut saved = saved.split_whitespace().map(|n| n.parse::<usize>().unwrap_or(0));
-    let mut coat = saved.next().unwrap_or(0).min(COATS.len() - 1);
-    let sound_on = saved.next() == Some(1);
-    let tricks_on = saved.next() != Some(0);
-    let pal_on = saved.next() != Some(0);
-    let calm_on = saved.next() == Some(1);
-    let mut fur = saved.next().unwrap_or(0).min(FURS.len() - 1);
+    let saved: Vec<usize> = saved.split_whitespace().map(|n| n.parse().unwrap_or(0)).collect();
+    let get = |i: usize, default: usize, count: usize| saved.get(i).copied().filter(|v| *v < count).unwrap_or(default);
+    let mut coat = get(0, 0, COATS.len());
+    let mut volume = VOLUMES.iter().position(|v| v.1 == get(1, 0, 4)).unwrap_or(0);
+    let mut mood = get(4, 0, MOODS.len());
+    let mut fur = get(5, 0, FURS.len());
     let state_file = dir.join("state.txt");
 
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let mut screen = 0usize;
-    let first = screens()[0];
-    let (mut area, mut full) = (first.rcWork, first.rcMonitor);
+    let mut shown_on = vec![(0, screens()[0])];
+    let mut area = around(&shown_on);
     let window = WindowBuilder::new()
         .with_title("Wicklings")
         .with_decorations(false)
@@ -248,6 +346,7 @@ fn main() {
     // One pixel short, so Windows never mistakes the overlay for a full-screen app.
     window.set_outer_position(PhysicalPosition::new(area.left, area.top));
     window.set_inner_size(PhysicalSize::new(area.right - area.left, area.bottom - area.top - 1));
+    hide_from_capture(hwnd, get(7, 1, 2) == 1);
 
     let proxy = event_loop.create_proxy();
     let mut context = WebContext::new(Some(dir.join("webview")));
@@ -270,32 +369,30 @@ fn main() {
     let crockery = MenuItem::new("Put out teapot and jar", true, None);
     let clear = MenuItem::new("Clear everything away", true, None);
     let fly = CheckMenuItem::new("Firefly on the cursor", true, false, None);
-    let sound = CheckMenuItem::new("Sound", true, sound_on, None);
-    let tricks = CheckMenuItem::new("Cursor tricks", true, tricks_on, None);
-    let pal = CheckMenuItem::new("Pyssla is here too", true, pal_on, None);
-    let calm = CheckMenuItem::new("Calm mode", true, calm_on, None);
-    let hoard = MenuItem::new("Show hoard and trust", true, None);
-    let next = MenuItem::new("Move to next screen", true, None);
+    let goal = CheckMenuItem::new("Football goal", true, false, None);
+    let quiet = CheckMenuItem::new("Send them home", true, false, None);
+    let hoard = MenuItem::new("Show hoard, house and trust", true, None);
     let hide = CheckMenuItem::new("Hide the goblins", true, false, None);
     let quit = MenuItem::new("Quit", true, None);
-    let coats: Vec<_> = (0..COATS.len())
-        .map(|i| CheckMenuItem::new(COATS[i], true, i == coat, None))
-        .collect();
-    let colour = Submenu::new("Skrutt's colour", true);
-    for k in &coats {
-        let _ = colour.append(k);
-    }
-    let furs: Vec<_> = (0..FURS.len())
-        .map(|i| CheckMenuItem::new(FURS[i], true, i == fur, None))
-        .collect();
-    let fur_menu = Submenu::new("Pyssla's colour", true);
-    for k in &furs {
-        let _ = fur_menu.append(k);
-    }
-    let menu = Menu::new();
+    let (mood_menu, moods) = choices("Mood", MOODS.into_iter(), mood);
+    let (sound_menu, volumes) = choices("Sound", VOLUMES.iter().map(|v| v.0), volume);
+    let (colour, coats) = choices("Skrutt's colour", COATS.into_iter(), coat);
+    let (fur_menu, furs) = choices("Pyssla's colour", FURS.into_iter(), fur);
+    let tricks = CheckMenuItem::new("Cursor tricks", true, get(2, 1, 2) == 1, None);
+    let pal = CheckMenuItem::new("Pyssla is here too", true, get(3, 1, 2) == 1, None);
+    let every = CheckMenuItem::new("Use every screen", true, get(6, 1, 2) == 1, None);
+    let unseen = CheckMenuItem::new("Leave out of screen sharing", true, get(7, 1, 2) == 1, None);
+    let house = CheckMenuItem::new("Show their house", true, get(8, 1, 2) == 1, None);
+    let next = MenuItem::new("Move to next screen", !every.is_checked(), None);
+    let boot = CheckMenuItem::new("Start with Windows", true, starts_with_windows("Wicklings"), None);
     let line = PredefinedMenuItem::separator;
+    let settings = Submenu::new("Settings", true);
+    let _ = settings.append_items(&[
+        &pal, &colour, &fur_menu, &house, &tricks, &line(), &every, &next, &line(), &unseen, &boot,
+    ]);
+    let menu = Menu::new();
     let _ = menu.append_items(&[
-        &calm, &hoard, &line(), &snack, &balls, &bolt, &crockery, &clear, &line(), &fly, &tricks, &sound, &pal, &colour, &fur_menu, &line(), &next, &hide, &quit,
+        &mood_menu, &sound_menu, &quiet, &hoard, &line(), &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
     ]);
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -310,10 +407,10 @@ fn main() {
 
     let (mut ready, mut shown) = (false, false);
     let long_ago = Instant::now() - Duration::from_secs(60);
-    let (mut checked, mut raised, mut looked, mut moved) = (long_ago, long_ago, long_ago, long_ago);
+    let (mut checked, mut raised, mut looked, mut moved, mut asked) = (long_ago, long_ago, long_ago, long_ago, long_ago);
     watch_windows();
     let (mut pressed, mut near) = (false, true);
-    let (mut last_edges, mut last_mouse) = (String::new(), (i32::MIN, 0));
+    let (mut last_edges, mut last_layout, mut last_mouse) = (String::new(), String::new(), (i32::MIN, 0));
     event_loop.run(move |event, _, flow| {
         let _keep = (&tray, &context);
         let run = |js: &str| {
@@ -339,20 +436,26 @@ fn main() {
                 }
                 if now - checked > Duration::from_millis(500) {
                     checked = now;
-                    // Follow resolution, taskbar and monitor changes.
-                    let all = screens();
-                    if let Some(m) = all.get(screen).or(all.first()) {
-                        full = m.rcMonitor;
-                        if !same(&m.rcWork, &area) {
-                            area = m.rcWork;
-                            let (w, h) = (area.right - area.left, area.bottom - area.top - 1);
+                    // Follow resolution, taskbar and monitor changes, and keep off a screen with a film or game.
+                    let (all, wins) = (screens(), all_windows());
+                    let only = if screen < all.len() { screen } else { 0 };
+                    let on: Vec<_> = all
+                        .into_iter()
+                        .enumerate()
+                        .filter(|(n, m)| (every.is_checked() || *n == only) && !fullscreen(m, &wins))
+                        .collect();
+                    let want = !hide.is_checked() && !on.is_empty();
+                    if !on.is_empty() {
+                        shown_on = on;
+                        area = around(&shown_on);
+                        let (w, h) = (area.right - area.left, area.bottom - area.top - 1);
+                        let mut r: RECT = unsafe { mem::zeroed() };
+                        unsafe { GetWindowRect(hwnd, &mut r) };
+                        if (r.left, r.top, r.right - r.left, r.bottom - r.top) != (area.left, area.top, w, h) {
                             let flags = SWP_NOZORDER | SWP_NOACTIVATE;
                             unsafe { SetWindowPos(hwnd, ptr::null_mut(), area.left, area.top, w, h, flags) };
-                            last_edges.clear();
-                            looked = long_ago;
                         }
                     }
-                    let want = !hide.is_checked() && !fullscreen(&full);
                     if want != shown {
                         shown = want;
                         unsafe { ShowWindow(hwnd, if want { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
@@ -371,11 +474,23 @@ fn main() {
                 let mut p = POINT { x: 0, y: 0 };
                 unsafe { GetCursorPos(&mut p) };
                 let mut js = String::new();
+                let place = layout(&shown_on, &area, scale);
+                if place != last_layout {
+                    js.push_str(&place);
+                    last_layout = place;
+                    last_edges.clear();
+                    last_mouse = (i32::MIN, 0);
+                    looked = long_ago;
+                }
+                if mood == 0 && now - asked > Duration::from_secs(2) {
+                    asked = now;
+                    let _ = write!(js, "idle({});", idle_seconds());
+                }
                 // The one-second look is only a safety net for a missed notification.
                 if CHANGED.load(Relaxed) && now - looked > Duration::from_millis(30) || now - looked > Duration::from_secs(1) {
                     CHANGED.store(false, Relaxed);
                     looked = now;
-                    let e = edges(&area, scale);
+                    let e = edges(&all_windows(), &area, scale);
                     if e != last_edges {
                         let _ = write!(js, "windows({e});");
                         last_edges = e;
@@ -387,10 +502,10 @@ fn main() {
                     let (x, y) = ((p.x - area.left) as f64 / scale, (p.y - area.top) as f64 / scale);
                     let _ = write!(js, "cursor({x:.1},{y:.1});");
                 }
-                // Only whether a mouse button is down, so Skrutt can let go of the cursor.
+                // Only whether a mouse button is down, so they can let go of the cursor and keep out of the way.
                 let down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 };
-                if down && !pressed {
-                    js.push_str("press();");
+                if down != pressed {
+                    let _ = write!(js, "press({down});");
                 }
                 pressed = down;
                 if !js.is_empty() {
@@ -401,11 +516,18 @@ fn main() {
                 "ready" => {
                     ready = true;
                     click_through(true);
+                    // The screens go first: the tin belongs to one of them.
+                    let scale = window.scale_factor();
+                    last_layout = layout(&shown_on, &area, scale);
+                    run(&last_layout);
                     let state = numbers(&fs::read_to_string(&state_file).unwrap_or_default());
                     if state.len() > 2 {
                         run(&format!("cmd('state',{state:?})"));
                     }
-                    run(&format!("cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('calm',{})", sound.is_checked(), tricks.is_checked(), pal.is_checked(), calm.is_checked()));
+                    run(&format!(
+                        "cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('mode',{mood});cmd('house',{})",
+                        VOLUMES[volume].1, tricks.is_checked(), pal.is_checked(), house.is_checked()
+                    ));
                 }
                 "near" => near = true,
                 "far" => near = false,
@@ -438,18 +560,28 @@ fn main() {
                     run("cmd('clear')");
                 } else if id == fly.id() {
                     run(&format!("cmd('fly',{})", fly.is_checked()));
-                } else if id == sound.id() {
-                    save = true;
-                    run(&format!("cmd('sound',{})", sound.is_checked()));
+                } else if id == goal.id() {
+                    run(&format!("cmd('net',{})", goal.is_checked()));
+                } else if id == quiet.id() {
+                    run(&format!("cmd('quiet',{})", quiet.is_checked()));
+                } else if id == boot.id() {
+                    start_with_windows("Wicklings", boot.is_checked());
+                    boot.set_checked(starts_with_windows("Wicklings"));
                 } else if id == tricks.id() {
                     save = true;
                     run(&format!("cmd('tricks',{})", tricks.is_checked()));
                 } else if id == pal.id() {
                     save = true;
                     run(&format!("cmd('pal',{})", pal.is_checked()));
-                } else if id == calm.id() {
+                } else if id == house.id() {
                     save = true;
-                    run(&format!("cmd('calm',{})", calm.is_checked()));
+                    run(&format!("cmd('house',{})", house.is_checked()));
+                } else if id == unseen.id() {
+                    save = true;
+                    hide_from_capture(hwnd, unseen.is_checked());
+                } else if id == every.id() {
+                    save = true;
+                    next.set_enabled(!every.is_checked());
                 } else if id == football.id() {
                     run("cmd('ball','foot')");
                 } else if id == tennis.id() {
@@ -460,23 +592,71 @@ fn main() {
                     screen = (screen + 1) % screens().len().max(1);
                 } else if id == quit.id() {
                     *flow = ControlFlow::Exit;
+                } else if let Some(i) = moods.iter().position(|k| k.id() == id) {
+                    (mood, save) = (i, true);
+                    pick(&moods, i);
+                    run(&format!("cmd('mode',{i})"));
+                } else if let Some(i) = volumes.iter().position(|k| k.id() == id) {
+                    (volume, save) = (i, true);
+                    pick(&volumes, i);
+                    run(&format!("cmd('sound',{})", VOLUMES[i].1));
                 } else if let Some(i) = coats.iter().position(|k| k.id() == id) {
-                    coat = i;
-                    save = true;
-                    coats.iter().enumerate().for_each(|(j, k)| k.set_checked(j == i));
+                    (coat, save) = (i, true);
+                    pick(&coats, i);
                     run(&format!("cmd('coat',{i})"));
                 } else if let Some(i) = furs.iter().position(|k| k.id() == id) {
-                    fur = i;
-                    save = true;
-                    furs.iter().enumerate().for_each(|(j, k)| k.set_checked(j == i));
+                    (fur, save) = (i, true);
+                    pick(&furs, i);
                     run(&format!("cmd('fur',{i})"));
                 }
                 if save {
-                    let _ = fs::write(&file, format!("{coat} {} {} {} {} {fur}", sound.is_checked() as u8, tricks.is_checked() as u8, pal.is_checked() as u8, calm.is_checked() as u8));
+                    let on = |k: &CheckMenuItem| k.is_checked() as usize;
+                    let all = [coat, VOLUMES[volume].1, on(&tricks), on(&pal), mood, fur, on(&every), on(&unseen), on(&house)];
+                    let _ = fs::write(&file, all.map(|n| n.to_string()).join(" "));
                 }
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn screen(l: i32, t: i32, r: i32, b: i32, bar: i32) -> MONITORINFO {
+        let mut m: MONITORINFO = unsafe { mem::zeroed() };
+        m.rcMonitor = RECT { left: l, top: t, right: r, bottom: b };
+        m.rcWork = RECT { left: l, top: t, right: r, bottom: b - bar };
+        m
+    }
+
+    #[test]
+    fn start_with_windows_can_be_turned_on_and_off() {
+        let name = "WicklingsTest";
+        start_with_windows(name, true);
+        let on = starts_with_windows(name);
+        start_with_windows(name, false);
+        assert!(on && !starts_with_windows(name));
+    }
+
+    #[test]
+    fn two_screens_share_one_layout() {
+        let list = [(0, screen(0, 0, 2560, 1440, 48)), (1, screen(-2560, 0, 0, 1440, 0))];
+        let a = around(&list);
+        assert_eq!((a.left, a.top, a.right, a.bottom), (-2560, 0, 2560, 1440));
+        assert_eq!(
+            layout(&list, &a, 1.0),
+            "screens(-2560.0,0.0,[{n:0,x:2560.0,y:0.0,w:2560.0,h:1392.0},{n:1,x:0.0,y:0.0,w:2560.0,h:1439.0},]);"
+        );
+    }
+
+    #[test]
+    fn a_window_in_front_hides_the_edge_behind_it() {
+        let w = |id, left, top, right, bottom| Win { id, r: RECT { left, top, right, bottom } };
+        let area = RECT { left: -2560, top: 0, right: 2560, bottom: 1440 };
+        let s = edges(&[w(1, -100, 100, 100, 900), w(2, -500, 300, 500, 900)], &area, 1.0);
+        assert!(s.contains("{id:2,x:2060.0,y:300.0,w:1000.0,s:[[2060.0,2460.0],[2660.0,3060.0],]}"), "{s}");
+    }
 }
