@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const runs = ['behaviour', 'firstday', 'seasons', 'dressed', 'house', 'visitors', 'wishes', 'games', 'soak'].map(name => new Promise(done => {
+const runs = ['behaviour', 'firstday', 'seasons', 'dressed', 'house', 'visitors', 'wishes', 'games', 'breaks', 'soak'].map(name => new Promise(done => {
   const p = spawn(process.execPath, [fileURLToPath(new URL(`${name}.mjs`, import.meta.url))]);
   let text = '';
   p.stdout.on('data', d => (text += d)); p.stderr.on('data', d => (text += d));

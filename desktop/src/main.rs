@@ -69,6 +69,7 @@ fn keep(file: &Path, s: &str, most: usize) {
 const COATS: [&str; 4] = ["Beet", "Lagoon", "Plum", "Soot"];
 const FURS: [&str; 4] = ["Marigold", "Bluebell", "Rose", "Mint"];
 /// The numbers saved and sent to the page. Automatic is 0 and medium is 1, so older settings still fit.
+const MINUTES: [u32; 4] = [15, 25, 45, 60];
 /// Saved by number: 0 and 1 were off and on before there was more than one season.
 const SEASONS: [&str; 5] = ["None", "By the calendar", "Always spring", "Always Halloween", "Always December"];
 const MOODS: [&str; 3] = ["Automatic", "Calm", "Lively"];
@@ -392,6 +393,9 @@ fn main() {
     let (seek, bowl) = (MenuItem::new("Hide and seek", true, None), MenuItem::new("Bowling", true, None));
     let stop = MenuItem::new("Stop the game", true, None);
     let games = Submenu::new("Play a game", true);
+    let works = MINUTES.map(|m| (m, MenuItem::new(format!("{m} minutes"), true, None)));
+    let no_timer = MenuItem::new("Stop the timer", true, None);
+    let timer = Submenu::new("Break timer", true);
     let quiet = CheckMenuItem::new("Send them home", true, false, None);
     let hoard = MenuItem::new("Show hoard, house and trust", true, None);
     let diary = MenuItem::new("Read their diary", true, None);
@@ -417,10 +421,14 @@ fn main() {
     let _ = settings.append_items(&[
         &pal, &colour, &fur_menu, &house, &season_menu, &tricks, &line(), &every, &next, &shift, &line(), &unseen, &boot,
     ]);
+    for (_, item) in &works {
+        let _ = timer.append(item);
+    }
+    let _ = timer.append_items(&[&line(), &no_timer]);
     let _ = games.append_items(&[&seek, &bowl, &line(), &stop]);
     let menu = Menu::new();
     let _ = menu.append_items(&[
-        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &decorate, &line(), &games, &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &tour, &hide, &quit,
+        &mood_menu, &sound_menu, &timer, &quiet, &hoard, &diary, &decorate, &line(), &games, &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &tour, &hide, &quit,
     ]);
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -622,6 +630,10 @@ fn main() {
                     run("cmd('game','bowl')");
                 } else if id == stop.id() {
                     run("cmd('game')");
+                } else if let Some((m, _)) = works.iter().find(|w| w.1.id() == id) {
+                    run(&format!("cmd('timer',{m})"));
+                } else if id == no_timer.id() {
+                    run("cmd('timer',0)");
                 } else if id == tour.id() {
                     run("cmd('tour')");
                 } else if id == shift.id() {

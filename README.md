@@ -61,6 +61,7 @@ Now and then somebody comes by.
 
 - **Automatic mood** (the default) keeps them calm while you use the PC and livelier when you pause. After five minutes away they go home, and they run out to greet you when you come back. You can also pick calm or lively yourself.
 - **Rest the cursor** on a goblin, or click it once, and it lets your clicks through and steps aside.
+- **Break timer:** pick 15, 25, 45 or 60 minutes in the menu. They put on their helmets and work quietly beside you while a sign on the tin counts down. When the time is up they come and knock. Take five minutes, and they give you something they found.
 - **Send them home** when you need the desk to yourself.
 - **Screen sharing, recordings and screenshots** leave them out. Turn that off under **Settings** to take pictures of them.
 

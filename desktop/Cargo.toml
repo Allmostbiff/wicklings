@@ -1,6 +1,6 @@
 [package]
 name = "wicklings"
-version = "0.16.0"
+version = "0.17.0"
 edition = "2021"
 description = "Two small goblins that live on your Windows desktop"
 license = "MIT"
