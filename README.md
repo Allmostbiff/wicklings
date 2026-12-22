@@ -46,7 +46,10 @@ Now and then somebody comes by.
 ## Days and seasons
 
 - **Day and night** follow the clock on your PC. The house lights up after dark, and the goblins yawn, slow down and go to bed late in the evening. Set the mood to **Lively** to keep them up.
-- **In December** they wear red hats, the roof gets snow and coloured lights, and snow settles on your windows. Move a window and the snow falls off. Turn it off with **Dress up for the season** under **Settings**.
+- **In spring** (20 March to 31 May) flowers grow on your windows and the goblins wear tulips. Now and then a painted egg hides somewhere: click it, there is a treasure inside. There are more of them at Easter.
+- **Before Halloween** (17 to 31 October) leaves fall on your windows, the lanterns come out and the goblins dress up. If one of them wishes for something sweet and gets nothing, expect bats.
+- **In December** they wear red hats, the roof gets snow and coloured lights, and snow settles on your windows.
+- Move a window, and what lies on it falls off. Under **Settings**, **Season** you can turn the seasons off or keep your favourite all year.
 - **Mushrooms** come up along the bottom of the screen. Pyssla gathers them in a basket, Skrutt eats them on the spot. Some only come up after dark.
 - **The diary** tells what the goblins did each day. Open it from the menu or beside the hoard.
 

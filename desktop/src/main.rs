@@ -69,6 +69,8 @@ fn keep(file: &Path, s: &str, most: usize) {
 const COATS: [&str; 4] = ["Beet", "Lagoon", "Plum", "Soot"];
 const FURS: [&str; 4] = ["Marigold", "Bluebell", "Rose", "Mint"];
 /// The numbers saved and sent to the page. Automatic is 0 and medium is 1, so older settings still fit.
+/// Saved by number: 0 and 1 were off and on before there was more than one season.
+const SEASONS: [&str; 5] = ["None", "By the calendar", "Always spring", "Always Halloween", "Always December"];
 const MOODS: [&str; 3] = ["Automatic", "Calm", "Lively"];
 const VOLUMES: [(&str, usize); 4] = [("Off", 0), ("Quiet", 2), ("Medium", 1), ("Loud", 3)];
 
@@ -337,6 +339,7 @@ fn main() {
     let mut volume = VOLUMES.iter().position(|v| v.1 == get(1, 0, 4)).unwrap_or(0);
     let mut mood = get(4, 0, MOODS.len());
     let mut fur = get(5, 0, FURS.len());
+    let mut season = get(9, 1, SEASONS.len());
     let (state_file, diary_file) = (dir.join("state.txt"), dir.join("diary.txt"));
 
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
@@ -404,14 +407,14 @@ fn main() {
     let every = CheckMenuItem::new("Use every screen", true, get(6, 1, 2) == 1, None);
     let unseen = CheckMenuItem::new("Leave out of screen sharing", true, get(7, 1, 2) == 1, None);
     let house = CheckMenuItem::new("Show their house", true, get(8, 1, 2) == 1, None);
-    let season = CheckMenuItem::new("Dress up for the season", true, get(9, 1, 2) == 1, None);
+    let (season_menu, seasons) = choices("Season", SEASONS.into_iter(), season);
     let next = MenuItem::new("Move to next screen", !every.is_checked(), None);
     let shift = MenuItem::new("Move the house to next screen", false, None);
     let boot = CheckMenuItem::new("Start with Windows", true, starts_with_windows("Wicklings"), None);
     let line = PredefinedMenuItem::separator;
     let settings = Submenu::new("Settings", true);
     let _ = settings.append_items(&[
-        &pal, &colour, &fur_menu, &house, &season, &tricks, &line(), &every, &next, &shift, &line(), &unseen, &boot,
+        &pal, &colour, &fur_menu, &house, &season_menu, &tricks, &line(), &every, &next, &shift, &line(), &unseen, &boot,
     ]);
     let _ = games.append_items(&[&seek, &bowl, &line(), &stop]);
     let menu = Menu::new();
@@ -558,8 +561,8 @@ fn main() {
                         run("cmd('soon')");
                     }
                     run(&format!(
-                        "cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('mode',{mood});cmd('house',{});cmd('season',{})",
-                        VOLUMES[volume].1, tricks.is_checked(), pal.is_checked(), house.is_checked(), season.is_checked()
+                        "cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('mode',{mood});cmd('house',{});cmd('season',{season})",
+                        VOLUMES[volume].1, tricks.is_checked(), pal.is_checked(), house.is_checked()
                     ));
                 }
                 "near" => near = true,
@@ -610,9 +613,6 @@ fn main() {
                 } else if id == house.id() {
                     save = true;
                     run(&format!("cmd('house',{})", house.is_checked()));
-                } else if id == season.id() {
-                    save = true;
-                    run(&format!("cmd('season',{})", season.is_checked()));
                 } else if id == seek.id() {
                     run("cmd('game','seek')");
                 } else if id == bowl.id() {
@@ -645,6 +645,10 @@ fn main() {
                     (mood, save) = (i, true);
                     pick(&moods, i);
                     run(&format!("cmd('mode',{i})"));
+                } else if let Some(i) = seasons.iter().position(|k| k.id() == id) {
+                    (season, save) = (i, true);
+                    pick(&seasons, i);
+                    run(&format!("cmd('season',{i})"));
                 } else if let Some(i) = volumes.iter().position(|k| k.id() == id) {
                     (volume, save) = (i, true);
                     pick(&volumes, i);
@@ -660,7 +664,7 @@ fn main() {
                 }
                 if save {
                     let on = |k: &CheckMenuItem| k.is_checked() as usize;
-                    let all = [coat, VOLUMES[volume].1, on(&tricks), on(&pal), mood, fur, on(&every), on(&unseen), on(&house), on(&season)];
+                    let all = [coat, VOLUMES[volume].1, on(&tricks), on(&pal), mood, fur, on(&every), on(&unseen), on(&house), season];
                     let _ = fs::write(&file, all.map(|n| n.to_string()).join(" "));
                 }
             }

@@ -47,6 +47,10 @@ check('and lets the click through at once', await page.run(`stage(900, 1600); as
 check('but not while being stroked', await page.run(`stage(900, 1600); cursor(900, 1000); for (let i = 0; i < 100; i++) { cursor(900 + (i % 2) * 20, 1000); step(.02); } heat(); hot && SK.pet > .5 && Math.abs(SK.x - 900) < 5`));
 check('something dragged past is not caught', await page.run(`stage(900, 1600); cursor(700, 800); heat(); press(); cursor(900, 1000); const caught = hot; press(false); cursor(902, 1000); !caught && hot`));
 
+// Out of reach
+check('they do not stand longing for something out of reach', await page.run(`stage(300, 500, () => { wins = [{ id: 1, x: 900, y: 120, w: 300, h: 300, s: [[900, 1200]], flips: [], dir: 0 }]; things.push(thing('snack', 1000, 120, { on: 1 })); each(() => g.think = .1); }); let n = 0, m = 0; for (let i = 0; i < 9000; i++) { step(.02); n += SK.st === 'want'; m += SK.moving; } n / 50 < 50 && m / 50 > 5`));
+check('but eat it when it comes within reach', await page.run(`windows([]); until(() => !things.some(o => o.k === 'snack'), 150)`));
+
 // The goal
 const match = JSON.parse(await page.run(`(() => {
   stage(900, 700, () => { wins = []; cmd('net', true); things = [thing('foot', 700, 900)]; });
