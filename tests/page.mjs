@@ -38,7 +38,9 @@ export async function openPage(width = 1920, height = 1040) {
     return result.result.value;
   };
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-  await sleep(500);
+  // A busy computer can take a while to load the page.
+  for (let i = 0; i < 100 && !(await run(`document.readyState === 'complete' && typeof kick === 'function'`)); i++) await sleep(100);
+  await sleep(300);
   return { run, send, sleep, close: async () => { const gone = new Promise(r => browser.once('exit', r)); send('Browser.close'); /* it may be gone before it answers */ await Promise.race([gone, sleep(3000)]); browser.kill(); tidy(); } };
 }
 

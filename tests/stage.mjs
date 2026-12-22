@@ -16,7 +16,7 @@ window.sent = []; window.ipc = { postMessage: m => sent.push(m) };
 window.one = [{ n: 0, x: 0, y: 0, w: 1920, h: 1040 }];
 window.stage = (skrutt, pyssla, setup, list = one) => {
   if (scr !== list) screens(0, 0, list);
-  cmd('net', false); quiet = away = false; basket = []; sproutT = 1e9; diary = []; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
+  cmd('net', false); quiet = away = false; basket = []; sproutT = 1e9; diary = []; owned = FIRST; laid = want = polish = 0; worn = [0, 0, 0, 0]; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
   have = FINDS.map(() => 0); built = 0; buildT = 1e9; tinAt = { n: 0, x: 80 }; placeTin(); btn = false; moveT = T; fun = -99;
   window.floor = tinY;
   tag = null; things = []; fly = null; ptr = null; mouse = { x: -99, y: -99 }; mv = { x: 0, y: 0, px: -99, py: -99, still: 0 };

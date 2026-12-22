@@ -23,6 +23,8 @@ Two small goblins that live on your Windows desktop. They climb your windows, pl
 
 Spare treasures become building material. A floor and walls come first, then a mushroom roof to nap under, and later a lookout, a teacup bath and much more. Some parts wait for the right find: the doorknob is a brass button. The last part takes a few weeks.
 
+After that, spare treasures go into new looks: roofs, walls, gardens and decorations. You choose what they build next under **Decorate the house**, and can swap between everything they have built. Once all of it is built, they earn gold stars.
+
 ## Days and seasons
 
 - **Day and night** follow the clock on your PC. The house lights up after dark, and the goblins yawn, slow down and go to bed late in the evening. Set the mood to **Lively** to keep them up.

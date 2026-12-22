@@ -21,13 +21,13 @@ const soak = JSON.parse(await page.run(`(() => {
     if (i % 9000 === 0) wins = [0, 1].map(k => { const x = 80 + k * 1200 + R() * 400, w = 900; return { id: k + 1, x, y: 200 + R() * 600, w, s: [[x, x + w]], flips: [], dir: 0 }; });
     if (i % 15000 === 0) cmd('snack');
     if (i % 50000 === 25000) { cmd('net', !net); if (net && things[0]) things[0].mine = true; }
-    if (i === 90000) { built = 900; have = have.map(n => n + 1); placeTin(); }
+    if (i === 90000) { built = 900; laid = 55; have = have.map(n => n + 1); placeTin(); }
     step(.02); if (i % 50 === 0) drawSnow();
     if (things.filter(wild).length > 2 + scr.length * 2 || basket.length > FULL) bad.push([i, 'mushrooms']);
     for (const q of all()) { const k = q.who; seen.add(q.st); still[k] = !['in', 'sleep'].includes(q.st) && !away && Math.abs(q.x - last[k]) < .5 ? still[k] + 1 : 0; last[k] = q.x; longest = Math.max(longest, still[k]); if (!isFinite(q.x + q.y + q.trust) || q.x < 0 || q.x > W || q.y > H + 150) bad.push([i, q.who, q.st, q.x | 0, q.y | 0]); }
     for (const o of things) if (!isFinite(o.x + o.y) || o.y > H + 60) bad.push([i, o.k, o.x | 0, o.y | 0]);
   } }
-  return JSON.stringify({ bad: bad.length, first: bad[0], longest: Math.round(longest / 50), seen: [...seen].join(' '), built, basket: basket.length, days: new Set(diary.map(e => e[0])).size, told: [...new Set(diary.map(e => NOTES[e[1]][0]))].join(' ') });
+  return JSON.stringify({ bad: bad.length, first: bad[0], longest: Math.round(longest / 50), seen: [...seen].join(' '), built, basket: basket.length, days: new Set(diary.map(e => e[0])).size, told: [...new Set(diary.map(e => NOTES[e[1]][0]))].join(' '), owned: owned.toString(2) });
 })()`));
 check('two hours pass without trouble', soak.bad === 0 && soak.longest < 90, JSON.stringify(soak));
 

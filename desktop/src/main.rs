@@ -386,6 +386,7 @@ fn main() {
     let quiet = CheckMenuItem::new("Send them home", true, false, None);
     let hoard = MenuItem::new("Show hoard, house and trust", true, None);
     let diary = MenuItem::new("Read their diary", true, None);
+    let decorate = MenuItem::new("Decorate the house", true, None);
     let hide = CheckMenuItem::new("Hide the goblins", true, false, None);
     let quit = MenuItem::new("Quit", true, None);
     let (mood_menu, moods) = choices("Mood", MOODS.into_iter(), mood);
@@ -407,7 +408,7 @@ fn main() {
     ]);
     let menu = Menu::new();
     let _ = menu.append_items(&[
-        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &line(), &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
+        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &decorate, &line(), &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
     ]);
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -607,6 +608,8 @@ fn main() {
                     run("cmd('hoard')");
                 } else if id == diary.id() {
                     run("cmd('hoard','diary')");
+                } else if id == decorate.id() {
+                    run("cmd('hoard','house')");
                 } else if id == next.id() {
                     screen = (screen + 1) % screens().len().max(1);
                 } else if id == quit.id() {
