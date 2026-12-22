@@ -25,6 +25,10 @@ Spare treasures become building material. A floor and walls come first, then a m
 
 After that, spare treasures go into new looks: roofs, walls, gardens and decorations. You choose what they build next under **Decorate the house**, and can swap between everything they have built. Once all of it is built, they earn gold stars.
 
+## Wishes
+
+Sometimes one of them thinks of something: a mushroom, a ball, a cuddle, a lift up to a window. It shows in a small bubble over their head. Give it to them and they trust you more. A click on the bubble hands over what can be handed over, and nothing bad happens if you are busy.
+
 ## Visitors
 
 Now and then somebody comes by.

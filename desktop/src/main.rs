@@ -561,6 +561,9 @@ fn main() {
                 "far" => near = false,
                 "hot" => click_through(false),
                 "cold" => click_through(true),
+                // Lent out from a wish, so the ticks in the menu follow.
+                "fly 0" | "fly 1" => fly.set_checked(m.ends_with('1')),
+                "net 0" | "net 1" => goal.set_checked(m.ends_with('1')),
                 "menu" => unsafe {
                     menu.show_context_menu_for_hwnd(hwnd as isize, None);
                 },

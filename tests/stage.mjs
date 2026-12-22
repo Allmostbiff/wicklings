@@ -16,12 +16,12 @@ window.sent = []; window.ipc = { postMessage: m => sent.push(m) };
 window.one = [{ n: 0, x: 0, y: 0, w: 1920, h: 1040 }];
 window.stage = (skrutt, pyssla, setup, list = one) => {
   if (scr !== list) screens(0, 0, list);
-  cmd('net', false); quiet = away = false; basket = []; sproutT = 1e9; diary = []; leave(); snailT = mothT = 1e9; wares = 0; on = WARES.map(() => 0); owned = FIRST; laid = want = polish = 0; worn = [0, 0, 0, 0]; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
+  cmd('net', false); quiet = away = false; basket = []; sproutT = 1e9; diary = []; wish = null; wishT = 1e9; lastWish = -1; lent = 0; leave(); snailT = mothT = 1e9; wares = 0; on = WARES.map(() => 0); owned = FIRST; laid = want = polish = 0; worn = [0, 0, 0, 0]; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
   have = FINDS.map(() => 0); built = 0; buildT = 1e9; tinAt = { n: 0, x: 80 }; placeTin(); btn = false; moveT = T; fun = -99;
   window.floor = tinY;
   tag = null; things = []; fly = null; ptr = null; mouse = { x: -99, y: -99 }; mv = { x: 0, y: 0, px: -99, py: -99, still: 0 };
   wins = [{ id: 1, x: 700, y: 560, w: 620, s: [[700, 1320]], flips: [], dir: 0 }];
-  each(() => { Object.assign(g, { goal: null, sulk: 0, mood: '', carry: null, lug: null, fake: 0, hops: 0, pounce: null, vx: 0, vy: 0, ang: 0, spin: 0, pet: 0, on: 0, y: floor, think: 999, digT: 1e9, palT: 1e9, trickT: 1e9, bringT: 1e9, bathT: 1e9, supT: 1e9, pickT: 1e9, pull: null, bed: false, glow: 0, brick: null, duck: 0, peek: 1e9, trust: 60 }); set('idle', .1); });
+  each(() => { Object.assign(g, { goal: null, sulk: 0, mood: '', carry: null, lug: null, fake: 0, hops: 0, pounce: null, vx: 0, vy: 0, ang: 0, spin: 0, pet: 0, on: 0, y: floor, think: 999, digT: 1e9, palT: 1e9, trickT: 1e9, bringT: 1e9, bathT: 1e9, supT: 1e9, pickT: 1e9, pull: null, bed: false, glow: 0, ride: false, brick: null, duck: 0, peek: 1e9, trust: 60 }); set('idle', .1); });
   SK.x = skrutt; PY.x = pyssla; setup?.();
 };
 window.until = (test, seconds) => { for (let i = 0; i < seconds * 50; i++) { step(.02); if (test()) return true; } return false; }; 0`);

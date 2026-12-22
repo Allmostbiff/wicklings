@@ -46,7 +46,7 @@ canvas{position:fixed;left:0;top:0}
 #grid .no{color:#c9b3d4;display:grid;place-items:center}
 #grid .rare{background:#6b3f4f}
 </style>
-</head><body><canvas id="hut"></canvas><canvas id="net"></canvas><canvas id="tin"></canvas><canvas id="bask"></canvas><div id="props"></div><canvas id="c3"></canvas><canvas id="c"></canvas><canvas id="c2"></canvas><div id="snow"></div><canvas id="fx"></canvas>
+</head><body><canvas id="hut"></canvas><canvas id="net"></canvas><canvas id="tin"></canvas><canvas id="bask"></canvas><div id="props"></div><canvas id="c3"></canvas><canvas id="c"></canvas><canvas id="c2"></canvas><canvas id="think"></canvas><div id="snow"></div><canvas id="fx"></canvas>
 <section id="panel" hidden aria-label="The goblins' hoard and diary"><button id="shut" aria-label="Close">×</button><h1 id="title"></h1><div id="tabs"><button id="tab1">Hoard</button><button id="tab2">Diary</button><button id="tab3">House</button><button id="tab4">Wardrobe</button><button id="tab5">Shop</button></div><div id="page1"><p id="count"></p><div id="mood"></div><div id="bar" class="bar"><i></i></div><div id="pal"><div id="mood2"></div><div id="bar2" class="bar"><i></i></div></div><div id="house"></div><div id="bar3" class="bar"><i></i></div><div id="grid"></div></div><div id="page2"><div id="leaf"></div><div id="turn"><button id="older">Older</button><span id="where"></span><button id="newer">Newer</button></div></div><div id="page3"><div id="plan"></div><div id="bar4" class="bar"><i></i></div><div id="looks"></div></div><div id="page4"><p id="worn"></p><div id="wares"></div></div><div id="page5"><p id="purse"></p><div id="shelf"></div></div></section>
 <script>
 const $=i=>document.getElementById(i),fx=$('fx'),fc=fx.getContext('2d'),tin=$('tin'),hut=$('hut'),netc=$('net'),panel=$('panel');
@@ -264,7 +264,7 @@ const WARES=[
 let wares=0,on=WARES.map(()=>0); /* on: 0 in the chest, 1 on Skrutt, 2 on Pyssla */
 const wearing=slot=>WARES.findIndex((q,i)=>q[3]===slot&&on[i]===g.who+1),SPOTS=[[[2,-76,1],[1,-55,.8]],[[0,0,1],[0,0,1]],[[13,-25,1],[12,-13,.85]],[[-16,-46,1.35],[-16,-32,1.05]]];
 function gear(slot){const i=wearing(slot);if(i<0)return;const[x,y,k]=SPOTS[slot][g.who];c.save();c.translate(x,y);if(!slot)c.rotate(-.12);c.scale(k,k);WARES[i][4](g.who);c.restore()}
-function put(i,who){if(!(wares>>i&1))return;on=on.map((o,j)=>who&&o===who&&WARES[j][3]===WARES[i][3]?0:o);on[i]=who;save();each(()=>{g.drawn=0;if(g.who===who-1&&g.st=='idle'){mood('grin',2.5);g.sq=.2}})}
+function put(i,who){if(!(wares>>i&1))return;on=on.map((o,j)=>who&&o===who&&WARES[j][3]===WARES[i][3]?0:o);on[i]=who;save();if(who)give('wear',who>1?PY:SK,i);each(()=>{g.drawn=0;if(g.who===who-1&&g.st=='idle'){mood('grin',2.5);g.sq=.2}})}
 const picture=(i,z)=>{const v=document.createElement('canvas'),keep=c,[k,x,y]=WARES[i]?.[5]||[1,0,0];v.width=v.height=z*D;v.style.width=v.style.height=z+'px';c=v.getContext('2d');c.setTransform(D*z/52,0,0,D*z/52,z/2*D,z/2*D);c.scale(k,k);c.translate(-x,-y);if(WARES[i])WARES[i][4](0);else{path('M-13-6Q-20 18 0 18Q20 18 13-6Z','#c9935c');path('M-13-6Q-20 18-6 17Q-10 4-6-6Z','#a9774a');path('M-12-7Q-16-19-7-16Q0-21 7-16Q16-19 12-7Z','#c9935c');line('M-12-6H12','#e0574a',3);c.fillStyle='#fff3df';c.font='700 15px "Segoe UI",sans-serif';c.textAlign='center';c.fillText('?',0,12)}c=keep;return v};
 
 /* Visitors, one at a time. Old Moss, a snail with a shop, comes in the daytime; a moth comes to the light after dark. */
@@ -334,6 +334,49 @@ function drawGuest(){
  cv3.style.display='';cv3.style.opacity=o.duck?'.35':'1';cv3.style.transform=`translate(${X-GX}px,${Y-GY}px)`;
 }
 const overGuest=p=>guest?.k=='snail'&&Math.abs(p.x-guest.x)<58&&p.y<guest.y+2&&p.y>guest.y-(p.x<guest.x===guest.dir>0?100:74),onGuest=p=>overGuest(p)&&!guest.duck;
+
+/* Wishes: now and then one of them thinks of something, and you can give it. No harm done if you do not.
+   What it is, who can wish for it and when, and its picture. New kinds go last: the diary saves them by number. */
+const WISHES=[
+ ['snack',()=>'a mushroom',()=>!things.some(snackish),()=>SHROOMS[0][1]()],
+ ['ball',()=>'a ball to chase',()=>!things.some(o=>BOUNCE[o.k]&&T<(o.play||0)),()=>prop('foot',.85)()],
+ ['pet',()=>'a cuddle',()=>g.trust>=20,()=>{c.scale(.95,.95);heart()}],
+ ['ride',()=>'a lift up to a window',()=>!(g.on>0)&&plats().some(p=>p.id>0),()=>{rr(-15,-2,30,17,3,'#8d7cc9');rr(-12,4,24,8,1,'#fff3df');path('M0-17L8-8H3V-3H-3V-8H-8Z','#e0574a')}],
+ ['fly',()=>'a firefly',()=>!fly,()=>{halo(0,0,16,'#ffb52e');el(-5,-5,6,3.6,'#a9cdf0',.6);el(5,-5,6,3.6,'#a9cdf0',-.6);el(0,1,4,6.5,'#5a3275');el(0,5,3,3,'#ffcf5c')}],
+ ['crockery',()=>'something to push off a ledge',()=>!g.who&&!things.some(o=>o.k=='teapot'||o.k=='jar'),()=>prop('teapot',.6)()],
+ ['net',()=>'a football goal',()=>!g.who&&!net,()=>{c.strokeStyle='#a996d6';c.lineWidth=1.2;c.beginPath();for(let k=-10;k<14;k+=5){c.moveTo(k,-10);c.lineTo(k,12);c.moveTo(-14,k);c.lineTo(14,k)}c.stroke();line('M-14 13V-11H14V13','#e88ba4',3.6)}],
+ ['wear',a=>WARES[a][1],()=>false,a=>{const[k,x,y]=WARES[a][5];c.scale(k*.7,k*.7);c.translate(-x,-y);WARES[a][4](0)}]],RIDE=3,WEAR=7;
+let wish=null,wishT=120+R()*180,lastWish=-1,lent=0;
+const wishText=()=>WISHES[wish.k][1](wish.a);
+function dream(q,k,a=0){wish={q,k,a,t:calmly?300:180,s:0,duck:0};lastWish=k;const v=$('think'),keep=c,w=72,h=82;v.width=w*D;v.height=h*D;v.style.width=w+'px';v.style.height=h+'px';c=v.getContext('2d');c.setTransform(D,0,0,D,36*D,32*D);
+ for(const[f,o]of[['#d8c6e6',2],['#fffaf0',0]]){el(0,o,31,25,f);el(-17,8+o,14,13,f);el(16,9+o,15,13,f);el(-14,-10+o,14,13,f);el(13,-12+o,15,13,f);el(-15,34+o,6,5,f);el(-23,43+o,3.6,3.2,f)}
+ c.save();c.scale(1.12,1.12);WISHES[k][3](a);c.restore();c=keep;v.title=`${NAMES[q.who]} wishes for ${wishText()}`;as(q,()=>{mood('want',2.2);chirp()});if(!panel.hidden)showPanel()}
+function forget(){if(!wish)return;wish=null;wishT=T+(calmly?1200+R()*900:240+R()*300);$('think').style.display='none';heat();if(!panel.hidden)showPanel()}
+/* something was given: is it what one of them was wishing for? */
+function give(what,q,a=0){
+ if(!wish||WISHES[wish.k][0]!=what||q&&q!==wish.q||a!==wish.a)return;const w=wish;forget();
+ as(w.q,()=>{jot('wish',g.who*1000+w.k*20+w.a);g.sulk=0;bond(4);chime();mood('grin',3.5);puff(g.x,g.y-g.tall*S,'#f3a6b8',14);if(g.st=='idle'&&g.carry==null&&!g.lug)g.hops=3});
+}
+function longing(dt){
+ if(lent&&T>lent){lent=0;if(fly){cmd('fly',false);send('fly 0')}}
+ if(net?.lent&&T>net.play+45){cmd('net',false);send('net 0')}
+ if(!wish){
+  if(T<wishT||quiet||away||playing()||calmly&&!mode||drowsy()>1)return;const L=all().filter(q=>ready(q));if(!L.length)return;const q=any(L);
+  as(q,()=>{const K=WISHES.flatMap((w,k)=>k!==lastWish&&w[2]()?[k]:[]),wear=on.flatMap((o,i)=>wares>>i&1&&!o&&wearing(WARES[i][3])<0?[i]:[]);if(wear.length&&lastWish!==WEAR)K.push(WEAR);if(!K.length){wishT=T+60;return}const k=any(K);dream(q,k,k===WEAR?any(wear):0)});return}
+ const q=wish.q;if(!q.out||quiet||away||wish.k===RIDE&&!plats().some(p=>p.id>0)){forget();return}
+ if(q.petted&&WISHES[wish.k][0]=='pet'&&(wish.s+=dt)>1.2){give('pet',q);return}
+ if(wishful()&&(wish.t-=dt)<=0){as(q,()=>{if(g.st=='idle'){mood('want',1.2)}});forget()}
+}
+/* the bubble hides while they sleep, bathe or are carried about */
+const wishful=()=>!!wish&&!['in','sleep','bath','drag','hang'].includes(wish.q.st),bubble=()=>{const q=wish.q,s=at(q.x,q.y-20),d=q.x+92>s.x+s.w?-1:1;return{x:q.x+d*46,y:Math.max(s.y+34,q.y-q.tall*S-(calm?30:30+Math.sin(T*1.5)*2)),d}};
+function drawWish(){const v=$('think'),y=wishful();v.style.display=y?'':'none';if(!y)return;const b=bubble(),t=`translate(${Math.round(b.x-36)}px,${Math.round(b.y-32)}px) scaleX(${b.d})`;if(v.tf!==t)v.style.transform=v.tf=t;const o=wish.duck?'.35':'1';if(v.op!==o)v.style.opacity=v.op=o}
+const overWish=p=>{if(!wishful())return false;const b=bubble();return Math.hypot((p.x-b.x)/32,(p.y-b.y)/27)<1},onWish=p=>overWish(p)&&!wish.duck&&!(calmly&&!mode);
+/* A click on the bubble gives what can be given that way. A cuddle and a lift take your hand. */
+function answer(){
+ const w=wish,k=WISHES[w.k][0];if(k=='wear'){cmd('hoard','wardrobe');return}
+ as(w.q,()=>{if(k=='pet'||k=='ride'){mood('want',1.6);g.sq=.15;chirp();return}
+  cmd(k,k=='ball'?any(['foot','tennis']):true);if(k=='fly'){lent=T+75;send('fly 1')}if(k=='net'){net.lent=true;send('net 1')}});
+}
 
 /* Take the house to another screen, and the goblins with it. */
 function shift(){
@@ -443,7 +486,8 @@ const NOTES=[
  ['snail',()=>'Old Moss the snail came by with the shop.',()=>{c.scale(1.3,1.3);c.translate(0,1);FINDS[9][2]()}],
  ['swap',(n,a)=>`Old Moss swapped ${WARES[a%8][1]} for some mushrooms.`,a=>{const[k,x,y]=WARES[a][5];c.scale(k*.62,k*.62);c.translate(-x,-y);WARES[a][4](0)}],
  ['bag',(n,a)=>`There was ${an(FINDS[a][0])} in the mystery bag.`,a=>FINDS[a][2]()],
- ['moth',n=>`A moth came to look at the light${times(n)}. Skrutt felt very important.`,()=>{el(0,0,17,17,'#36428a');path('M0 2Q-6-14-15-9Q-14 1 0 4Q14 1 15-9Q6-14 0 2Z','#cdeede');path('M0 3Q-9 4-7 13Q-2 10 0 4Q2 10 7 13Q9 4 0 3Z','#b4e0d0');el(0,1,1.8,6,'#fff6e6')}]];
+ ['moth',n=>`A moth came to look at the light${times(n)}. Skrutt felt very important.`,()=>{el(0,0,17,17,'#36428a');path('M0 2Q-6-14-15-9Q-14 1 0 4Q14 1 15-9Q6-14 0 2Z','#cdeede');path('M0 3Q-9 4-7 13Q-2 10 0 4Q2 10 7 13Q9 4 0 3Z','#b4e0d0');el(0,1,1.8,6,'#fff6e6')}],
+ ['wish',(n,a)=>`${NAMES[a/1000|0]} wished for ${WISHES[(a%1000)/20|0][1](a%20)}, and got it${times(n)}.`,a=>WISHES[(a%1000)/20|0][3](a%20)]];
 /* days worth a line of their own */
 const DAYS={1201:'First of December. The hats came out.',1213:'Lucia. Pyssla wanted candles. Skrutt was not allowed near them.',1224:'Christmas Eve. Nobody could sit still.',1231:'The last day of the year. They stayed up to look for fireworks.',101:'A new year. It looks a lot like the old one.',1031:'Halloween. Skrutt did not need a costume.'};
 let diary=[],diaryT=0,view='hoard',leaf=-1;
@@ -469,7 +513,7 @@ function showDiary(){
 function showPanel(){
  if(view=='shop'&&!trading())view='hoard';$('title').textContent=view=='shop'?"Old Moss's shop":`The goblins' ${view}`;VIEWS.forEach((v,i)=>{$('page'+(i+1)).hidden=v!=view;$('tab'+(i+1)).ariaPressed=v==view});drawTabs();
  if(view!='hoard'){({diary:showDiary,house:showHouse,wardrobe:showWares,shop:showShop})[view]();panel.hidden=false;placePanel();return}
- const n=have.filter(Boolean).length;$('count').textContent=`${n} of ${FINDS.length} treasures found`;$('pal').hidden=!PY.out;for(const[q,m,b,n]of[[SK,'mood','bar','Skrutt'],[PY,'mood2','bar2','Pyssla']]){$(m).textContent=n+': '+as(q,level)[1];$(b).firstChild.style.width=q.trust+'%'}
+ const n=have.filter(Boolean).length;$('count').textContent=`${n} of ${FINDS.length} treasures found`;$('pal').hidden=!PY.out;for(const[q,m,b,n]of[[SK,'mood','bar','Skrutt'],[PY,'mood2','bar2','Pyssla']]){$(m).textContent=n+': '+as(q,level)[1]+(wish?.q===q?`. Wishes for ${wishText()}.`:'');$(b).firstChild.style.width=q.trust+'%'}
  $('grid').replaceChildren(...FINDS.map((f,i)=>{
   const d=document.createElement('div');if(!have[i]){d.className='no';d.textContent='Not found yet';return d}
   if(f[1]<2)d.className='rare';const k=document.createElement('canvas'),keep=c;k.width=k.height=40*D;k.style.width=k.style.height='40px';c=k.getContext('2d');c.setTransform(D,0,0,D,20*D,20*D);f[2]();c=keep;
@@ -633,14 +677,14 @@ function aside(){
  const k=36*S+36,d=Math.sign(g.x-mouse.x)||g.dir,x=[mouse.x+d*k,mouse.x-d*k].find(x=>x>=p.x1&&x<=p.x2);if(x!=null){g.goal={id:g.on,x,act:'aside'};set('idle',0)}
 }
 function dodge(){
- each(()=>{if(g.duck&&!onG(mouse))g.duck=0});for(const o of things)if(o.duck&&!overO(o,mouse))o.duck=0;if(tinDuck&&!overTin(mouse))tinDuck=0;if(guest?.duck&&!overGuest(mouse))guest.duck=0;
+ each(()=>{if(g.duck&&!onG(mouse))g.duck=0});for(const o of things)if(o.duck&&!overO(o,mouse))o.duck=0;if(tinDuck&&!overTin(mouse))tinDuck=0;if(guest?.duck&&!overGuest(mouse))guest.duck=0;if(wish?.duck&&!overWish(mouse))wish.duck=0;
  if(ptr||T-moveT<.6)return;
  const q=onWho(mouse);if(q){if(q.pet<.1)as(q,aside);return}
- if(T-moveT<1.4)return;const o=onO(mouse);if(o)o.duck=90;else if(onTin(mouse))tinDuck=90;else if(onGuest(mouse))guest.duck=90;
+ if(T-moveT<1.4)return;const o=onO(mouse);if(o)o.duck=90;else if(onTin(mouse))tinDuck=90;else if(onGuest(mouse))guest.duck=90;else if(onWish(mouse))wish.duck=90;
 }
 
 /* messages from the app */
-window.cursor=(x,y)=>{const d=Math.hypot(x-mouse.x,y-mouse.y);mouse={x,y};if(d>1.5)moveT=T;for(const o of[SK,PY,...things])if(o.duck)o.duck=Math.max(0,o.duck-d);tinDuck=Math.max(0,tinDuck-d);if(guest?.duck)guest.duck=Math.max(0,guest.duck-d);if(ptr)moved(d);else{const q=onWho(mouse);if(q)as(q,()=>stroke(d));if(q)hurry()}heat();nearby()};
+window.cursor=(x,y)=>{const d=Math.hypot(x-mouse.x,y-mouse.y);mouse={x,y};if(d>1.5)moveT=T;for(const o of[SK,PY,...things])if(o.duck)o.duck=Math.max(0,o.duck-d);tinDuck=Math.max(0,tinDuck-d);if(guest?.duck)guest.duck=Math.max(0,guest.duck-d);if(wish?.duck)wish.duck=Math.max(0,wish.duck-d);if(ptr)moved(d);else{const q=onWho(mouse);if(q)as(q,()=>stroke(d));if(q)hurry()}heat();nearby()};
 /* never be in the way of a click, nor of something you are dragging past */
 window.press=(down=true)=>{if(down)each(()=>letGo(false));btn=down&&!ptr&&!hot;heat()};
 window.windows=n=>{
@@ -665,7 +709,8 @@ window.cmd=(k,v)=>{
  if(k=='diary'){diary=[];for(let i=0;i+3<v.length;i+=4)if(v[i]>20200000&&v[i+3]&&readable(v[i+1],v[i+2]))diary.push(v.slice(i,i+4))}
  if(k=='season'){festive=v;look()}
  if(k=='shift')shift();
- if(k=='soon'){snailT=T+40;mothT=T+40} /* for trying the visitors out */
+ if(k=='ball'||k=='crockery'||(k=='fly'||k=='net')&&v)give(k);if(k=='fly'&&!v)lent=0;
+ if(k=='soon'){snailT=T+40;mothT=T+40;wishT=T+12} /* for trying the visitors out */
  const wake=()=>quiet||each(()=>{if(['sleep','in','bath'].includes(g.st))set('idle',.3);if(g.goal?.act!='stash')g.goal=null;g.think=.2+g.who*R()*.5}),near=()=>clamp(g.x+(R()<.5?-1:1)*(120+R()*200),40,W-40);
  if(k=='snack'&&things.filter(o=>o.k=='snack').length<4){things.push(thing('snack',near(),Math.max(0,g.y-260),{va:2}));wake()}
  if(k=='bolt'){things=things.filter(o=>o.k!='bolt');things.push(thing('bolt',near(),Math.max(0,g.y-260),{vx:200*(R()<.5?-1:1),va:8,play:T+45}));wake()}
@@ -733,7 +778,7 @@ function potter(){
  if(g.lug=='shroom')return g.goal=toBasket('store');
  if(g.lug&&BOUNCE[g.lug]){const p=below(reachable(P),mouse);return g.goal=onScreen()?{id:p.id,x:clamp(mouse.x,p.x1,p.x2),act:'place'}:{id:g.on,x:g.x,act:'place'}}
  if(g.lug)return g.goal=spot(up.length?up:P,'place');
- const snack=things.find(o=>snackish(o)&&free(o));if(snack)return g.goal={o:snack,act:'eat'};
+ const snack=!(wish&&!wish.k&&wish.q!==g)&&things.find(o=>snackish(o)&&free(o));if(snack)return g.goal={o:snack,act:'eat'};
  if(g.sulk>0||calm&&!tag)return;
  const t=together(P);if(t)return g.goal=t;
  const loose=things.find(o=>o.k=='find'&&free(o)&&T-o.born>(o.gift?45:6));if(loose)return g.goal={o:loose,act:'fetch'};
@@ -754,7 +799,7 @@ const stroll=(P,d)=>{const f=mine(P);return{id:f.id,x:R()<.12?f.x1+R()*(f.x2-f.x
 function decide(){
  if(g.who)return potter();
  const P=plats(),first=g.fake?0:duty(P);if(first){if(first!==true)g.goal=first;return}
- const snack=things.find(o=>snackish(o)&&free(o)),bolt=toy();
+ const snack=!(wish&&!wish.k&&wish.q!==g)&&things.find(o=>snackish(o)&&free(o)),bolt=toy();
  if(g.fake){const p=choose(P);return g.goal={id:p.id,x:someX(p),act:'flee'}}
  if(g.carry!=null){
   if(!g.keep&&g.trust>=50&&!g.sulk&&onScreen()&&R()<.6){const p=below(P,mouse);return g.goal={id:p.id,x:clamp(mouse.x,p.x1,p.x2),act:'give'}}
@@ -877,7 +922,7 @@ function live(dt,P){
    if(q.cur=='hang'){set('hang',5+R()*6);g.ang=clamp(g.vx*-.002,-.5,.5);g.dir=1;chirp()}else{jot('fake');g.fake=10;g.think=.1;puff(mouse.x,mouse.y+10,'#fff3df',8);mood('grin',3);giggle();g.vx*=.3}}}
   else if(fly&&q&&Math.hypot(fly.x-g.x,fly.y-(g.y-55*S))<46*S){puff(fly.x,fly.y,'#fff1a0',12);fly.rest=2;jot('fly');mood('grin');twinkle();g.pounce=null;bond(.5)}
   if(g.st=='air'&&g.vy>0)for(const p of P)if(p.id!==g.ign&&stops(P,p,g.x,g.y,py)){
-   const hard=g.vy>1100;g.y=p.y;g.on=p.id;g.vx=g.vy=g.spin=g.ang=0;g.ign=null;g.pounce=null;g.sq=hard?.4:.22;if(!g.hops)thud(g.who||!hard);if(g.hideNext){g.hideNext=false;mood('hide',3);g.sulk=5}
+   const hard=g.vy>1100;g.y=p.y;g.on=p.id;if(g.ride){if(g.on>0)give('ride',g);g.ride=false}g.vx=g.vy=g.spin=g.ang=0;g.ign=null;g.pounce=null;g.sq=hard?.4:.22;if(!g.hops)thud(g.who||!hard);if(g.hideNext){g.hideNext=false;mood('hide',3);g.sulk=5}
    if(hard){puff(g.x,g.y,'#ffe3c0',8);if(g.mood!='hide')mood('dizzy',1.3);set('idle',1.1)}else set('idle',g.hops?.09:g.goal||g.fake?.05:.3);break}
  }else if(g.st=='idle'){
   if(g.sulk>0&&!g.goal&&!g.moving&&Math.abs(mouse.x-g.x)>12)g.dir=mouse.x>g.x?-1:1;
@@ -898,7 +943,7 @@ function live(dt,P){
   if(g.st=='dance'){g.sq=Math.sin(T*9.5+g.who*1.6)*.1;g.dir=(Math.floor(T*1.5)%2?1:-1)*(g.who?-1:1);if(R()<dt*2.5)puff(g.x,g.y-g.tall*S,['#ffcf5c','#f3a6a0','#a9e3c9'][R()*3|0],1);jig();if(other().st!='dance')set('idle',.4)}
   if(g.st=='sleep'){if(fly&&fly.rest<=0&&!g.who)set('idle',.1);else if(sound&&T>nextLull){nextLull=T+5+R()*6;lull(1)}}
   if(g.t<=0&&g.st!='idle'){
-   if(g.st=='eat'){things=things.filter(o=>o!==g.food);g.sulk=0;/* only what you gave them earns trust */if(snackish(g.food)){bond(T-g.fed>60?3:.5);g.fed=T}mood('grin',2);chirp();if(g.food.eaten!==true){g.food.eaten=true;jot('ate')}
+   if(g.st=='eat'){things=things.filter(o=>o!==g.food);g.sulk=0;/* only what you gave them earns trust */if(snackish(g.food)){bond(T-g.fed>60?3:.5);g.fed=T;give('snack',g)}mood('grin',2);chirp();if(g.food.eaten!==true){g.food.eaten=true;jot('ate')}
     if(g.food.n===MOON&&g.food.k=='shroom'){g.glow=T+60;jot('glow',g.who);puff(g.x,g.y-40,'#8fe0ff',16)}}
    if(g.pull){const o=g.pull;g.pull=null;if(things.includes(o)&&ripe(o)){things=things.filter(q=>q!==o);g.lug='shroom';g.kind=o.n;puff(o.x,o.y-4,'#c9a57e',5);hop()}}
    if(g.make){const n=g.brick;g.brick=null;g.make=false;if(n!=null&&have[n]>1&&hutOn)raise(n);mood('grin',2)}
@@ -914,7 +959,7 @@ function step(dt){
  T+=dt;if(dirty&&T>saveT)save();if(diaryT&&T>diaryT)saveDiary();if(T>skyT){skyT=T+5;look()}
  if(T>sproutT){const s=seeds-->0;sprout(s?R():0);sproutT=T+(s?1:(60+R()*90)*(sky.month>7&&sky.month<11?.55:1))}
  {const k=Math.min(1,dt*12);mv.x+=((mouse.x-mv.px)/dt-mv.x)*k;mv.y+=((mouse.y-mv.py)/dt-mv.y)*k;mv.px=mouse.x;mv.py=mouse.y}
- const P=plats();each(()=>live(dt,P));visit(dt);dodge();purr(sound&&all().some(q=>q.petted));
+ const P=plats();each(()=>live(dt,P));visit(dt);longing(dt);dodge();purr(sound&&all().some(q=>q.petted));
  if(tag&&(T>tag.until||all().some(q=>['drag','hang','sleep','eat','in','bath'].includes(q.st)||q.sulk>0))){tag=null;each(()=>{if(['tag','flee'].includes(g.goal?.act)&&!g.fake)g.goal=null})}
  /* give each other a little room */
  if(PY.out&&SK.on!=null&&SK.on===PY.on&&SK.st=='idle'&&PY.st=='idle'&&!SK.moving&&!PY.moving){const d=PY.x-SK.x;if(Math.abs(d)<46){const x=PY.x+(d<0?-1:1)*40*dt;if(under(P,PY.on,x))PY.x=clamp(x,24,W-24)}}
@@ -1079,7 +1124,7 @@ function drawSnow(){
 function draw(){
  const now=performance.now();each(()=>{const v=g.st=='in'?'0':g.duck?'.35':'1';if(g.op!==v)g.cv.style.opacity=g.op=v;if(g.st=='in')return;const w=need();if(w>40&&now-g.drawn<w-20&&g.was===w)return;g.drawn=now;g.was=w;const X=Math.round(g.x),Y=Math.round(g.y);c=g.gc;c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,GW,GH);c.setTransform(D,0,0,D,(GX-X)*D,(GY-Y)*D);if(g.glow>T)halo(g.x,g.y-g.tall*.45*S,80,'#8fe0ff');if(g.st=='bath')c.translate(0,-13);g.who?pyssla():goblin();if(g.st=='bath'){c.translate(g.x,g.y+13);c.scale(hd,1);cup()}g.cv.style.transform=`translate(${X-GX}px,${Y-GY}px)`});
  if(hutLit!==lamps())drawHut();
- drawSnow();drawGuest();const box2=$('props');
+ drawSnow();drawGuest();drawWish();const box2=$('props');
  for(const o of things){
   if(!o.el){const k=o.el=document.createElement('canvas');k.width=k.height=92*D;k.style.width=k.style.height='92px';c=k.getContext('2d');c.setTransform(D,0,0,D,46*D,46*D);if(o.gift){const q=c.createRadialGradient(0,0,4,0,0,36);q.addColorStop(0,'#ffe27acc');q.addColorStop(1,'#ffe27a00');c.fillStyle=q;c.fillRect(-36,-36,72,72)}item({...o,x:0,y:o.r,a:0});box2.append(k)}
   const z=o.k=='shroom'?(.15+.85*Math.ceil(o.grow*12)/12)*o.big:1,t=`translate(${o.x-46}px,${o.y-o.r*z-46}px) rotate(${o.a}rad)${z==1?'':` scale(${z})`}`,v=eaten(o)?'hidden':'visible';if(o.tf!==t)o.el.style.transform=o.tf=t;if(o.vis!==v)o.el.style.visibility=o.vis=v;const f=o.duck?'.35':'1';if(o.op!==f)o.el.style.opacity=o.op=f}
@@ -1099,28 +1144,29 @@ const onWho=p=>all().reverse().find(q=>!q.duck&&as(q,()=>onG(p)));
 const overO=(o,p)=>Math.hypot(p.x-o.x,p.y-o.y+o.r)<o.r+9,onO=p=>[...things].reverse().find(o=>!o.home&&!o.duck&&!(calmly&&wild(o))&&overO(o,p));
 const overTin=p=>!tin.hidden&&Math.abs(p.x-tinX)<46&&p.y>tinY-56&&p.y<=tinY,onTin=p=>!tinDuck&&overTin(p);
 const onPanel=p=>{if(panel.hidden)return false;const b=panel.getBoundingClientRect();return p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom};
-function heat(){const pan=onPanel(mouse),h=!!(ptr||pan||!btn&&(onWho(mouse)||onO(mouse)||onTin(mouse)||onGuest(mouse)));document.documentElement.style.cursor=h&&!pan?(onGuest(mouse)&&!onWho(mouse)&&!onO(mouse)?'pointer':'grab'):'default';if(h!==hot){hot=h;send(h?'hot':'cold')}
+function heat(){const pan=onPanel(mouse),h=!!(ptr||pan||!btn&&(onWho(mouse)||onO(mouse)||onTin(mouse)||onGuest(mouse)||onWish(mouse)));document.documentElement.style.cursor=h&&!pan?((onGuest(mouse)||onWish(mouse))&&!onWho(mouse)&&!onO(mouse)?'pointer':'grab'):'default';if(h!==hot){hot=h;send(h?'hot':'cold')}
  /* the house and the goal never catch a click, and turn faint when the cursor is over them */
  const m=mouse,u=(m.x-hutX())*hd,v=tinY-m.y,a=u>-95&&u<175&&v>0&&v<(part(LOOKOUT)?270:185)?'.25':'1',b=net&&Math.abs(m.x-net.x-net.d*50)<75&&m.y<net.y&&m.y>net.y-210&&!ptr?'.35':'1';
  if(hut.op!==a)hut.style.opacity=hut.op=a;if(netc.op!==b)netc.style.opacity=netc.op=b}
 function stroke(d){if(['sleep','air','drag','hang','in'].includes(g.st)||g.fake)return;g.pet=Math.min(1.2,g.pet+Math.min(d,30)*.004);if(g.pet>.15&&g.st!='idle'&&g.st!='eat'&&g.st!='bath'&&!g.dig)set('idle',.4)}
 function moved(d){
- ptr.move+=d;if(ptr.o||ptr.guest)return;
+ ptr.move+=d;if(ptr.o||ptr.guest||ptr.wish)return;
  if(ptr.tin){if(ptr.move>8){const x=mouse.x-ptr.dx,s=at(x,mouse.y),was=hutX();tinAt={n:s.n,x:clamp(x-s.x,60,s.w-60)};placeTin();const d=hutX()-was;each(()=>{if(g.on===-1||g.on===-2||g.st=='in'||g.st=='bath'){g.x+=d;g.y+=g.on===-1||g.on===-2?0:tinY-g.y}});for(const o of things)if(o.on===-1||o.on===-2)o.x+=d}return}
  as(ptr.g,()=>{if(g.st=='drag')return;stroke(d*1.4);if(Math.hypot(mouse.x-ptr.sx,mouse.y-ptr.sy)>52*S){dropLug();g.on=null;g.goal=null;g.pounce=null;g.pet=g.spin=g.vx=g.vy=0;set('drag');chirp()}});
 }
 addEventListener('pointerdown',e=>{
  if(e.button||ptr)return;mouse={x:e.clientX,y:e.clientY};if(onPanel(mouse))return;
- const q=onWho(mouse),o=q?null:onO(mouse),t=!q&&!o&&onTin(mouse),v=!q&&!o&&!t&&onGuest(mouse);if(!q&&!o&&!t&&!v)return;
+ const q=onWho(mouse),o=q?null:onO(mouse),t=!q&&!o&&onTin(mouse),v=!q&&!o&&!t&&onGuest(mouse),u=!q&&!o&&!t&&!v&&onWish(mouse);if(!q&&!o&&!t&&!v&&!u)return;
  try{document.documentElement.setPointerCapture(e.pointerId)}catch{}
- hurry();fun=T;btn=false;if(o&&net&&BOUNCE[o.k]){net.play=T+60;each(()=>{if(g.carry==null&&!['build','take','eat'].includes(g.goal?.act)){g.goal=null;g.think=0;if(['sleep','in','bath','dance','steal'].includes(g.st)&&!quiet)set('idle',.1)}})}ptr={o,g:q,tin:t,guest:v,dx:mouse.x-tinX,move:0,sx:mouse.x,sy:mouse.y};if(o){o.held=true;o.on=null;if(o.k=='shroom')o.loose=true}
+ hurry();fun=T;btn=false;if(o&&net&&BOUNCE[o.k]){net.play=T+60;each(()=>{if(g.carry==null&&!['build','take','eat'].includes(g.goal?.act)){g.goal=null;g.think=0;if(['sleep','in','bath','dance','steal'].includes(g.st)&&!quiet)set('idle',.1)}})}ptr={o,g:q,tin:t,guest:v,wish:u,dx:mouse.x-tinX,move:0,sx:mouse.x,sy:mouse.y};if(o){o.held=true;o.on=null;if(o.k=='shroom')o.loose=true}
 });
 function lift(){
  if(!ptr)return;const p=ptr;ptr=null;
- if(p.o){const o=p.o;o.held=false;o.vx=o.vy=0;if(round(o)){o.vx=clamp(mv.x*1.2,-2200,2200);o.vy=clamp(mv.y*1.2,-1900,900);o.va=o.vx/o.r;o.rest=o.kicks=0;o.bored=false;o.mine=!!net;o.judged=o.save=false;fun=T;o.play=T+45;each(()=>{if(['sleep','in'].includes(g.st)&&!calmly&&!quiet)set('idle',.3);if(['rest','dust','tinker'].includes(g.goal?.act))g.goal=null;g.think=Math.min(g.think,.3)})}if(o.k=='shroom'&&Math.abs(mouse.x-baskX())<60&&tinY-mouse.y<90&&tinY-mouse.y>-10&&store(o.n)){o.dead=true;tap()}if(p.o.k=='find'&&(p.move<8||onTin(mouse))){p.o.home=true;if(p.o.gift)bond(2);hop()}}
+ if(p.o){const o=p.o;o.held=false;o.vx=o.vy=0;if(round(o)){o.vx=clamp(mv.x*1.2,-2200,2200);o.vy=clamp(mv.y*1.2,-1900,900);o.va=o.vx/o.r;o.rest=o.kicks=0;o.bored=false;o.mine=!!net;o.judged=o.save=false;fun=T;o.play=T+45;if(p.move>8&&BOUNCE[o.k])give('ball');each(()=>{if(['sleep','in'].includes(g.st)&&!calmly&&!quiet)set('idle',.3);if(['rest','dust','tinker'].includes(g.goal?.act))g.goal=null;g.think=Math.min(g.think,.3)})}if(o.k=='shroom'&&Math.abs(mouse.x-baskX())<60&&tinY-mouse.y<90&&tinY-mouse.y>-10&&store(o.n)){o.dead=true;tap()}if(p.o.k=='find'&&(p.move<8||onTin(mouse))){p.o.home=true;if(p.o.gift)bond(2);hop()}}
+ else if(p.wish){if(p.move<=20&&wish)answer()}
  else if(p.guest){if(p.move<=20){if(trading())cmd('hoard','shop');else if(guest){guest.t=Math.max(guest.t,0);tap()}}}
  else if(p.tin){if(p.move<=8)togglePanel(panel.hidden);else save()}
- else as(p.g,()=>{if(g.st=='drag'){g.vx=clamp(g.vx,-700,700);g.vy=clamp(g.vy,-700,300);g.ang=0;g.ign=null;set('air')}
+ else as(p.g,()=>{if(g.st=='drag'){g.vx=clamp(g.vx,-700,700);g.vy=clamp(g.vy,-700,300);g.ang=0;g.ign=null;g.ride=true;set('air')}
  else if(p.move<8){chirp();if(g.st=='sleep'){mood('shock',.6);set('idle',.8)}else{mood('grin');g.sq=.2}aside()}});
  heat();
 }
@@ -1154,7 +1200,7 @@ function hurry(){if(timer){clearTimeout(timer);timer=0;raf=requestAnimationFrame
 /* tell the app whether the cursor matters right now, so it can check it less often */
 let close=null;
 function nearby(){
- const m=mouse,n=!!(ptr||fly||!panel.hidden)||all().some(q=>q.st=='hang'||q.goal?.cur||q.pounce||q.fake||q.st!='in'&&Math.hypot(m.x-q.x,m.y-q.y+45)<260)||things.some(o=>Math.hypot(m.x-o.x,m.y-o.y)<150)||Math.hypot(m.x-tinX,m.y-tinY)<160||!!guest&&Math.hypot(m.x-guest.x,m.y-guest.y)<180;
+ const m=mouse,n=!!(ptr||fly||!panel.hidden)||all().some(q=>q.st=='hang'||q.goal?.cur||q.pounce||q.fake||q.st!='in'&&Math.hypot(m.x-q.x,m.y-q.y+45)<260)||things.some(o=>Math.hypot(m.x-o.x,m.y-o.y)<150)||Math.hypot(m.x-tinX,m.y-tinY)<160||!!guest&&Math.hypot(m.x-guest.x,m.y-guest.y)<180||wishful()&&Math.hypot(m.x-bubble().x,m.y-bubble().y)<120;
  if(n!==close){close=n;send(n?'near':'far')}
 }
 addEventListener('resize',size);size();g.x=W*(.3+R()*.4);PY.x=clamp(g.x+(R()<.5?-1:1)*260,40,W-40);kick();send('ready');
