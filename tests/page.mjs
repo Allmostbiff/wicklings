@@ -1,6 +1,6 @@
 // Opens desktop/src/overlay.html in a headless Edge or Chrome, with no extra packages.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -15,14 +15,15 @@ function browserPath() {
 }
 
 export async function openPage(width = 1920, height = 1040) {
-  const port = 9400 + Math.floor(Math.random() * 400), profile = join(root, `tests/out/profile-${port}`);
+  mkdirSync(join(root, 'tests/out'), { recursive: true });
+  const profile = mkdtempSync(join(root, 'tests/out/profile-'));
   const tidy = () => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* left for next time; git ignores it */ } };
-  mkdirSync(profile, { recursive: true });
-  const browser = spawn(browserPath(), ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', pathToFileURL(join(root, 'desktop/src/overlay.html')).href], { stdio: 'ignore' });
+  const browser = spawn(browserPath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', pathToFileURL(join(root, 'desktop/src/overlay.html')).href], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 60 && !target; i++) {
     await sleep(250);
-    try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && t.url.includes('overlay')); } catch { /* still starting */ }
+    // The browser picks a free port and writes it here, so several can run at once.
+    try { const port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && t.url.includes('overlay')); } catch { /* still starting */ }
   }
   if (!target) { browser.kill(); throw new Error('The browser did not start.'); }
   const socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -38,7 +39,7 @@ export async function openPage(width = 1920, height = 1040) {
   };
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
-  return { run, send, sleep, close: async () => { const gone = new Promise(r => browser.once('exit', r)); await send('Browser.close'); await Promise.race([gone, sleep(3000)]); browser.kill(); tidy(); } };
+  return { run, send, sleep, close: async () => { const gone = new Promise(r => browser.once('exit', r)); send('Browser.close'); /* it may be gone before it answers */ await Promise.race([gone, sleep(3000)]); browser.kill(); tidy(); } };
 }
 
 /** The sound effects, the way build.rs hands them to the page. */

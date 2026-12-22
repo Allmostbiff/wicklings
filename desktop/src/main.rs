@@ -6,7 +6,7 @@
 use std::{
     fmt::Write,
     fs, mem,
-    path::PathBuf,
+    path::{Path, PathBuf},
     ptr,
     sync::{
         atomic::{AtomicBool, Ordering::Relaxed},
@@ -49,9 +49,21 @@ enum Msg {
     Menu(MenuEvent),
 }
 
-/// Trust, tin position and how many of each find: numbers only, kept in state.txt.
-fn numbers(s: &str) -> Vec<u32> {
-    s.split_whitespace().filter_map(|n| n.parse().ok()).take(64).collect()
+/// What the page saves is numbers only: trust, the tin and the finds in state.txt, and in diary.txt
+/// four numbers for each thing the goblins did in a day.
+fn numbers(s: &str, most: usize) -> Vec<u32> {
+    s.split_whitespace().filter_map(|n| n.parse().ok()).take(most).collect()
+}
+const STATE: usize = 64;
+const DIARY: usize = 12000;
+
+/// Written beside the real file first, so a crash cannot lose the hoard.
+fn keep(file: &Path, s: &str, most: usize) {
+    let s: Vec<String> = numbers(s, most).iter().map(u32::to_string).collect();
+    let tmp = file.with_extension("tmp");
+    if fs::write(&tmp, s.join(" ")).is_ok() {
+        let _ = fs::rename(&tmp, file);
+    }
 }
 
 const COATS: [&str; 4] = ["Beet", "Lagoon", "Plum", "Soot"];
@@ -324,7 +336,7 @@ fn main() {
     let mut volume = VOLUMES.iter().position(|v| v.1 == get(1, 0, 4)).unwrap_or(0);
     let mut mood = get(4, 0, MOODS.len());
     let mut fur = get(5, 0, FURS.len());
-    let state_file = dir.join("state.txt");
+    let (state_file, diary_file) = (dir.join("state.txt"), dir.join("diary.txt"));
 
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let mut screen = 0usize;
@@ -373,6 +385,7 @@ fn main() {
     let goal = CheckMenuItem::new("Football goal", true, false, None);
     let quiet = CheckMenuItem::new("Send them home", true, false, None);
     let hoard = MenuItem::new("Show hoard, house and trust", true, None);
+    let diary = MenuItem::new("Read their diary", true, None);
     let hide = CheckMenuItem::new("Hide the goblins", true, false, None);
     let quit = MenuItem::new("Quit", true, None);
     let (mood_menu, moods) = choices("Mood", MOODS.into_iter(), mood);
@@ -384,16 +397,17 @@ fn main() {
     let every = CheckMenuItem::new("Use every screen", true, get(6, 1, 2) == 1, None);
     let unseen = CheckMenuItem::new("Leave out of screen sharing", true, get(7, 1, 2) == 1, None);
     let house = CheckMenuItem::new("Show their house", true, get(8, 1, 2) == 1, None);
+    let season = CheckMenuItem::new("Dress up for the season", true, get(9, 1, 2) == 1, None);
     let next = MenuItem::new("Move to next screen", !every.is_checked(), None);
     let boot = CheckMenuItem::new("Start with Windows", true, starts_with_windows("Wicklings"), None);
     let line = PredefinedMenuItem::separator;
     let settings = Submenu::new("Settings", true);
     let _ = settings.append_items(&[
-        &pal, &colour, &fur_menu, &house, &tricks, &line(), &every, &next, &line(), &unseen, &boot,
+        &pal, &colour, &fur_menu, &house, &season, &tricks, &line(), &every, &next, &line(), &unseen, &boot,
     ]);
     let menu = Menu::new();
     let _ = menu.append_items(&[
-        &mood_menu, &sound_menu, &quiet, &hoard, &line(), &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
+        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &line(), &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
     ]);
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -521,13 +535,15 @@ fn main() {
                     let scale = window.scale_factor();
                     last_layout = layout(&shown_on, &area, scale);
                     run(&last_layout);
-                    let state = numbers(&fs::read_to_string(&state_file).unwrap_or_default());
+                    let state = numbers(&fs::read_to_string(&state_file).unwrap_or_default(), STATE);
                     if state.len() > 2 {
                         run(&format!("cmd('state',{state:?})"));
                     }
+                    let diary = numbers(&fs::read_to_string(&diary_file).unwrap_or_default(), DIARY);
+                    run(&format!("cmd('diary',{diary:?})"));
                     run(&format!(
-                        "cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('mode',{mood});cmd('house',{})",
-                        VOLUMES[volume].1, tricks.is_checked(), pal.is_checked(), house.is_checked()
+                        "cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('mode',{mood});cmd('house',{});cmd('season',{})",
+                        VOLUMES[volume].1, tricks.is_checked(), pal.is_checked(), house.is_checked(), season.is_checked()
                     ));
                 }
                 "near" => near = true,
@@ -539,12 +555,9 @@ fn main() {
                 },
                 m => {
                     if let Some(s) = m.strip_prefix("save ") {
-                        let s: Vec<String> = numbers(s).iter().map(u32::to_string).collect();
-                        // Written beside the real file first, so a crash cannot lose the hoard.
-                        let tmp = state_file.with_extension("tmp");
-                        if fs::write(&tmp, s.join(" ")).is_ok() {
-                            let _ = fs::rename(&tmp, &state_file);
-                        }
+                        keep(&state_file, s, STATE);
+                    } else if let Some(s) = m.strip_prefix("diary ") {
+                        keep(&diary_file, s, DIARY);
                     }
                 }
             },
@@ -577,6 +590,9 @@ fn main() {
                 } else if id == house.id() {
                     save = true;
                     run(&format!("cmd('house',{})", house.is_checked()));
+                } else if id == season.id() {
+                    save = true;
+                    run(&format!("cmd('season',{})", season.is_checked()));
                 } else if id == unseen.id() {
                     save = true;
                     hide_from_capture(hwnd, unseen.is_checked());
@@ -589,6 +605,8 @@ fn main() {
                     run("cmd('ball','tennis')");
                 } else if id == hoard.id() {
                     run("cmd('hoard')");
+                } else if id == diary.id() {
+                    run("cmd('hoard','diary')");
                 } else if id == next.id() {
                     screen = (screen + 1) % screens().len().max(1);
                 } else if id == quit.id() {
@@ -612,7 +630,7 @@ fn main() {
                 }
                 if save {
                     let on = |k: &CheckMenuItem| k.is_checked() as usize;
-                    let all = [coat, VOLUMES[volume].1, on(&tricks), on(&pal), mood, fur, on(&every), on(&unseen), on(&house)];
+                    let all = [coat, VOLUMES[volume].1, on(&tricks), on(&pal), mood, fur, on(&every), on(&unseen), on(&house), on(&season)];
                     let _ = fs::write(&file, all.map(|n| n.to_string()).join(" "));
                 }
             }
@@ -640,6 +658,15 @@ mod tests {
         let on = starts_with_windows(name);
         start_with_windows(name, false);
         assert!(on && !starts_with_windows(name));
+    }
+
+    #[test]
+    fn only_numbers_are_kept() {
+        let file = std::env::temp_dir().join(format!("wicklings-test-{}.txt", std::process::id()));
+        keep(&file, "20261222 3 0 7 <b>x</b> -4 20261223 1 2 1", 6);
+        let text = fs::read_to_string(&file).unwrap();
+        let _ = fs::remove_file(&file);
+        assert_eq!(text, "20261222 3 0 7 20261223 1");
     }
 
     #[test]

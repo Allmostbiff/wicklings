@@ -1,29 +1,7 @@
-// Behaviour tests for the goblins. Time is stepped by hand, so minutes pass in moments.
-// Run with: node tests/behaviour.mjs
-import { openPage, soundPack } from './page.mjs';
+// Behaviour tests for the goblins. Run every test with: node tests/all.mjs
+import { openStage, roofed, two, uneven } from './stage.mjs';
 
-const page = await openPage();
-let failed = 0;
-const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail === '' ? '' : `  (${detail})`}`); };
-
-// Stop the live loop and add two helpers: a tidy starting point, and "step until".
-await page.run(`awake = false;
-window.sent = []; window.ipc = { postMessage: m => sent.push(m) };
-window.one = [{ n: 0, x: 0, y: 0, w: 1920, h: 1040 }];
-window.stage = (skrutt, pyssla, setup, list = one) => {
-  if (scr !== list) screens(0, 0, list);
-  cmd('net', false); quiet = away = false; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
-  have = FINDS.map(() => 0); built = 0; buildT = 1e9; tinAt = { n: 0, x: 80 }; placeTin(); btn = false; moveT = T; fun = -99;
-  window.floor = tinY;
-  tag = null; things = []; fly = null; ptr = null; mouse = { x: -99, y: -99 }; mv = { x: 0, y: 0, px: -99, py: -99, still: 0 };
-  wins = [{ id: 1, x: 700, y: 560, w: 620, s: [[700, 1320]], flips: [], dir: 0 }];
-  each(() => { Object.assign(g, { goal: null, sulk: 0, mood: '', carry: null, lug: null, fake: 0, hops: 0, pounce: null, vx: 0, vy: 0, ang: 0, spin: 0, pet: 0, on: 0, y: floor, think: 999, digT: 1e9, palT: 1e9, trickT: 1e9, bringT: 1e9, bathT: 1e9, brick: null, duck: 0, peek: 1e9, trust: 60 }); set('idle', .1); });
-  SK.x = skrutt; PY.x = pyssla; setup?.();
-};
-window.until = (test, seconds) => { for (let i = 0; i < seconds * 50; i++) { step(.02); if (test()) return true; } return false; }; 0`);
-await page.sleep(300);
-const scene = (skrutt, pyssla, setup, test, seconds) => page.run(`stage(${skrutt}, ${pyssla}, () => { ${setup} }); until(() => ${test}, ${seconds})`);
-
+const { page, check, scene, done } = await openStage();
 check('Skrutt climbs a window', await scene(300, 1700, `SK.goal = { id: 1, x: 1000, act: 'rest' }`, `SK.on === 1`, 20));
 check('rides along when it moves', await page.run(`(() => { const x = SK.x; windows([{ id: 1, x: 640, y: 540, w: 620, s: [[640, 1260]] }]); step(.02); return Math.round(SK.x - x) === -60 && SK.y === 540; })()`));
 check('falls when it closes', await page.run(`windows([]); until(() => SK.on === 0, 5)`));
@@ -47,7 +25,6 @@ check('calm mode leaves the cursor alone', await page.run(`stage(800, 1200); cmd
 check('spare treasures become building material', await scene(400, 1700, `have[3] = 4; buildT = 0; each(() => g.think = .1)`, `built === 3 && have[3] === 1`, 240));
 check('never the last one of a kind', await page.run(`!until(() => built > 3 || have[3] < 1, 120)`));
 check('a special find waits for its turn', await page.run(`stage(900, 1200); built = 20; const before = part(DOOR); stash(0); !before && part(DOOR)`));
-const roofed = `built = 900; have = FINDS.map(() => 1); placeTin()`;
 check('they go home when sent, and come back out', await scene(900, 1300, `${roofed}; cmd('quiet', true)`, `SK.st === 'in' && PY.st === 'in'`, 40) && await page.run(`!until(() => SK.st !== 'in' || PY.st !== 'in', 600) && (cmd('quiet', false), until(() => SK.st !== 'in' && PY.st !== 'in', 5))`));
 check('without a house they nap by the tin', await scene(900, 1300, `cmd('quiet', true)`, `SK.st === 'sleep' && PY.st === 'sleep' && Math.abs(SK.x - tinX) < 200`, 40));
 check('Pyssla takes a bath', await scene(900, 1300, `${roofed}; PY.goal = { id: 0, x: bathX(), act: 'bath' }`, `PY.st === 'bath'`, 40));
@@ -57,7 +34,6 @@ check('the hoard and the house are saved and read back', await page.run(`stage(9
 check('an older save still loads', await page.run(`cmd('state', [42, 80, 2, 1, 1, 1, 0, 1, 1, 1, 0, 2, 1, 0, 1, 0, 0, 0, 28]); built === 0 && have[0] === 2 && SK.trust === 42 && PY.trust === 28`));
 
 // Several screens
-const two = `[{ n: 0, x: 1920, y: 0, w: 1920, h: 1040 }, { n: 1, x: 0, y: 0, w: 1920, h: 1040 }]`, uneven = `[{ n: 0, x: 1920, y: 0, w: 1920, h: 1040 }, { n: 1, x: 0, y: 0, w: 1920, h: 1088 }]`;
 for (const [name, list] of [['level', two], ['uneven', uneven]]) {
   check(`walks across two ${name} screens`, await page.run(`stage(3000, 3500, () => { wins = []; const f = plats().find(p => p.f && p.a <= 300 && p.b > 300); SK.goal = { id: f.id, x: 300, act: 'rest' }; }, ${list}); until(() => SK.on != null && Math.abs(SK.x - 300) < 10, 60)`));
   check(`a ball flies between two ${name} screens`, await page.run(`stage(3000, 3500, () => { things.push(thing('foot', 2300, 600, { vx: -1600, vy: -500 })); }, ${list}); until(() => things[0].x < 1500, 5) && until(() => things[0].on != null, 20) && Math.abs(things[0].y - ground(things[0].x, things[0].y)) < 1`));
@@ -96,35 +72,4 @@ check('and out to greet you', await page.run(`mouse = { x: 1000, y: 700 }; idle(
 check('playing with them does not count as work', await page.run(`stage(900, 1200); cmd('mode', 0); for (let i = 0; i < 30; i++) { fun = T; idle(0); for (let k = 0; k < 100; k++) step(.02); } !calmly`));
 check('calm stays calm when chosen', await page.run(`cmd('mode', 1); ${idle(40, 60)} calmly`));
 
-// Sound: every effect exists, has a level, and plays; the two-hour run below then has the sound on
-const pack = soundPack();
-check('every sound effect has a file and a level', await page.run(`JSON.stringify(Object.keys(GAIN).sort())`) === JSON.stringify(Object.keys(pack).sort()));
-await page.run(`window.PACK = ${JSON.stringify(pack)}; window.played = new Set(); window.wakeAudio = () => {};
-const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { played.add(Object.keys(loaded).find(k => loaded[k] === this.buffer) ?? 'unknown'); return start.call(this, t); };
-audio(new OfflineAudioContext(2, 44100, 44100)); sound = 1; 0`);
-const soak = JSON.parse(await page.run(`(() => {
-  const L = [[one], [${uneven}]]; let bad = [], still = [0, 0], longest = 0, seen = new Set(); const last = [0, 0];
-  for (const [list] of L) {
-  stage(600, 1200, () => { cmd('crockery'); cmd('ball', 'foot'); buildT = 0; each(() => { g.digT = 20; g.palT = g.trickT = g.bringT = g.peek = g.bathT = 0; g.think = 1; }); }, list);
-  cmd('mode', 0);
-  for (let i = 0; i < 180000; i++) {
-    if (i % 400 === 0) { mouse = { x: 100 + R() * (W - 200), y: 100 + R() * (H - 200) }; moveT = T; }
-    if (i % 100 === 0) idle(i % 60000 < 20000 ? 1 : i % 60000 < 40000 ? 60 : 400);
-    if (i % 9000 === 0) wins = [0, 1].map(k => { const x = 80 + k * 1200 + R() * 400, w = 900; return { id: k + 1, x, y: 200 + R() * 600, w, s: [[x, x + w]], flips: [], dir: 0 }; });
-    if (i % 15000 === 0) cmd('snack');
-    if (i % 50000 === 25000) { cmd('net', !net); if (net && things[0]) things[0].mine = true; }
-    if (i === 90000) { built = 900; have = have.map(n => n + 1); placeTin(); }
-    step(.02);
-    for (const q of all()) { const k = q.who; seen.add(q.st); still[k] = !['in', 'sleep'].includes(q.st) && !away && Math.abs(q.x - last[k]) < .5 ? still[k] + 1 : 0; last[k] = q.x; longest = Math.max(longest, still[k]); if (!isFinite(q.x + q.y + q.trust) || q.x < 0 || q.x > W || q.y > H + 150) bad.push([i, q.who, q.st, q.x | 0, q.y | 0]); }
-    for (const o of things) if (!isFinite(o.x + o.y) || o.y > H + 60) bad.push([i, o.k, o.x | 0, o.y | 0]);
-  } }
-  return JSON.stringify({ bad: bad.length, first: bad[0], longest: Math.round(longest / 50), seen: [...seen].join(' '), built });
-})()`));
-check('two hours pass without trouble', soak.bad === 0 && soak.longest < 90, JSON.stringify(soak));
-
-const unheard = JSON.parse(await page.run(`T += 9; twinkle(); chime('goal'); clink('pebble'); JSON.stringify([...Object.keys(GAIN).filter(k => !played.has(k) && k !== 'purr_loop'), ...(played.has('unknown') ? ['unknown'] : [])])`));
-check('and every effect was heard in that time', unheard.length === 0, unheard.join(' '));
-
-await page.close();
-console.log(failed ? `${failed} failed` : 'All passed');
-process.exit(failed ? 1 : 0);
+await done();

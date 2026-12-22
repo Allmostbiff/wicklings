@@ -23,6 +23,13 @@ Two small goblins that live on your Windows desktop. They climb your windows, pl
 
 Spare treasures become building material. A floor and walls come first, then a mushroom roof to nap under, and later a lookout, a teacup bath and much more. Some parts wait for the right find: the doorknob is a brass button. The last part takes a few weeks.
 
+## Days and seasons
+
+- **Day and night** follow the clock on your PC. The house lights up after dark, and the goblins yawn, slow down and go to bed late in the evening. Set the mood to **Lively** to keep them up.
+- **In December** they wear red hats, the roof gets snow and coloured lights, and snow settles on your windows. Move a window and the snow falls off. Turn it off with **Dress up for the season** under **Settings**.
+- **Mushrooms** come up along the bottom of the screen. Pyssla gathers them in a basket, Skrutt eats them on the spot. Some only come up after dark.
+- **The diary** tells what the goblins did each day. Open it from the menu or beside the hoard.
+
 ## When you work
 
 - **Automatic mood** (the default) keeps them calm while you use the PC and livelier when you pause. After five minutes away they go home, and they run out to greet you when you come back. You can also pick calm or lively yourself.
@@ -32,7 +39,7 @@ Spare treasures become building material. A floor and walls come first, then a m
 
 ## Privacy
 
-Wicklings needs to know where your windows are, where the cursor is, whether a mouse button is down and how long ago you last used the mouse or keyboard. It checks whether a window has a title, to skip invisible helper windows, but never reads the title, the window's contents or the keyboard. It never moves or closes a window, and has no network code of its own. The hoard and settings are saved in `%LOCALAPPDATA%\Wicklings`. **Start with Windows** is off until you turn it on, and adds one entry to your own startup list.
+Wicklings needs to know where your windows are, where the cursor is, whether a mouse button is down and how long ago you last used the mouse or keyboard. It checks whether a window has a title, to skip invisible helper windows, but never reads the title, the window's contents or the keyboard. It never moves or closes a window, and has no network code of its own. The diary only holds what the goblins did, counted per day. The hoard, diary and settings are saved in `%LOCALAPPDATA%\Wicklings`. **Start with Windows** is off until you turn it on, and adds one entry to your own startup list.
 
 ## Get it
 
@@ -64,7 +71,7 @@ This makes `Wicklings.exe` in the project folder.
 The tests need [Node.js](https://nodejs.org) 22 or later and Edge or Chrome.
 
 ```powershell
-node tests/behaviour.mjs
+node tests/all.mjs
 cd desktop; cargo test --release
 ```
 
