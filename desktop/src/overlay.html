@@ -5,7 +5,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;touch-acti
 canvas{position:fixed;left:0;top:0}
 #c,#c2,#c3,#hut,#net{transition:opacity .25s}
 #panel{position:fixed;width:416px;background:#3a1f4a;color:#fff3df;border-radius:16px;padding:16px;box-sizing:border-box;font:14px/1.35 "Segoe UI",sans-serif;cursor:default}
-#panel[hidden]{display:none}
+#panel[hidden],#say[hidden]{display:none}
+#say{position:fixed;left:0;top:0;padding:8px 16px;border-radius:18px;background:#fffaf0;color:#3a1f4a;box-shadow:0 2px 0 #d8c6e6;font:700 18px/1.25 "Segoe UI",sans-serif;white-space:nowrap;pointer-events:none}
 #panel h1{font-size:22px;line-height:1.1;margin:0 48px 2px 0}
 #panel p{margin:0 0 10px}
 #panel button{border:0;border-radius:12px;height:44px;padding:0 16px;background:#593468;color:inherit;font:600 14px "Segoe UI",sans-serif;cursor:pointer}
@@ -46,7 +47,7 @@ canvas{position:fixed;left:0;top:0}
 #grid .no{color:#c9b3d4;display:grid;place-items:center}
 #grid .rare{background:#6b3f4f}
 </style>
-</head><body><canvas id="hut"></canvas><canvas id="net"></canvas><canvas id="tin"></canvas><canvas id="bask"></canvas><div id="props"></div><canvas id="c3"></canvas><canvas id="c"></canvas><canvas id="c2"></canvas><canvas id="think"></canvas><div id="snow"></div><canvas id="fx"></canvas>
+</head><body><canvas id="hut"></canvas><canvas id="net"></canvas><canvas id="lane"></canvas><canvas id="tin"></canvas><canvas id="bask"></canvas><div id="props"></div><canvas id="c3"></canvas><canvas id="c"></canvas><canvas id="c2"></canvas><canvas id="think"></canvas><div id="say" hidden></div><div id="snow"></div><canvas id="fx"></canvas>
 <section id="panel" hidden aria-label="The goblins' hoard and diary"><button id="shut" aria-label="Close">×</button><h1 id="title"></h1><div id="tabs"><button id="tab1">Hoard</button><button id="tab2">Diary</button><button id="tab3">House</button><button id="tab4">Wardrobe</button><button id="tab5">Shop</button></div><div id="page1"><p id="count"></p><div id="mood"></div><div id="bar" class="bar"><i></i></div><div id="pal"><div id="mood2"></div><div id="bar2" class="bar"><i></i></div></div><div id="house"></div><div id="bar3" class="bar"><i></i></div><div id="grid"></div></div><div id="page2"><div id="leaf"></div><div id="turn"><button id="older">Older</button><span id="where"></span><button id="newer">Newer</button></div></div><div id="page3"><div id="plan"></div><div id="bar4" class="bar"><i></i></div><div id="looks"></div></div><div id="page4"><p id="worn"></p><div id="wares"></div></div><div id="page5"><p id="purse"></p><div id="shelf"></div></div></section>
 <script>
 const $=i=>document.getElementById(i),fx=$('fx'),fc=fx.getContext('2d'),tin=$('tin'),hut=$('hut'),netc=$('net'),panel=$('panel');
@@ -194,7 +195,7 @@ function wear(q){
 }
 function cheer(){chime();puff(hutX(),tinY-90,'#ffe27a',26);each(()=>{mood('grin',3);if(g.st=='idle'&&!g.goal&&g.carry==null&&!g.lug)g.hops=2})}
 const LEVELS=[[80,'Best of friends'],[50,'Good friends'],[20,'Getting to know you'],[0,'Wary of you']],level=()=>LEVELS.find(l=>g.trust>=l[0]);
-function save(){send('save '+[Math.round(SK.trust),Math.round(tinAt.x),...have,Math.round(PY.trust),built,tinAt.n,basket.length,...basket,owned,laid,want,...worn,polish,wares,...on].join(' '));dirty=false;saveT=T+10}
+function save(){send('save '+[Math.round(SK.trust),Math.round(tinAt.x),...have,Math.round(PY.trust),built,tinAt.n,basket.length,...basket,owned,laid,want,...worn,polish,wares,...on,...best].join(' '));dirty=false;saveT=T+10}
 function bond(d){
  const was=level(),pts=Math.round(g.trust);g.trust=clamp(g.trust+d,0,100);dirty=true;
  if(d>=1)puff(g.x,g.y-g.tall*.8*S,'#ffcf5c',6);if(d<=-1)puff(g.x,g.y-g.tall*.8*S,'#8f86a3',6);
@@ -287,7 +288,7 @@ function trade(i){
 }
 function visit(dt){
  if(!guest){
-  if(quiet||away||playing()||T<40)return;
+  if(quiet||away||playing()||game||T<40)return;
   if(sky.dark&&T>mothT){mothT=T+2400+R()*2400;arriveMoth()}else if(sky.tired<2&&T>snailT){snailT=T+3000+R()*2400;arriveSnail()}return}
  const o=guest;o.t-=dt;
  if(o.k=='snail'){
@@ -335,6 +336,103 @@ function drawGuest(){
 }
 const overGuest=p=>guest?.k=='snail'&&Math.abs(p.x-guest.x)<58&&p.y<guest.y+2&&p.y>guest.y-(p.x<guest.x===guest.dir>0?100:74),onGuest=p=>overGuest(p)&&!guest.duck;
 
+/* Games you play with them. One at a time, and never without being asked. */
+let game=null,best=[0,0],sayT=0; /* best: fewest seconds to find them, most points in bowling */
+const PINS=6,ROUNDS=3;
+function say(x,y,t,sec=2.5){const v=$('say');v.hidden=false;v.textContent=t;const s=at(x,y),w=v.offsetWidth;v.style.transform=`translate(${Math.round(clamp(x-w/2,s.x+8,s.x+s.w-w-8))}px,${Math.round(Math.max(s.y+8,y))}px)`;sayT=T+sec}
+function play2(k){
+ endGame();if(quiet){quiet=false;send('quiet 0')}if(away){away=false}if(net){cmd('net',false);send('net 0')}
+ tag=null;fun=T;if(ptr)lift();
+ each(()=>{letGo(false);dropFake(false);dropLug();if(g.carry!=null){const n=g.carry;g.carry=null;stash(n)}g.brick=null;g.goal=null;g.pounce=null;g.hops=g.sulk=g.pet=g.duck=0;g.bed=false;g.ang=g.spin=0});
+ k=='bowl'?setLane():hideAll();give(k);
+}
+function endGame(){
+ if(!game)return;const o=game;game=null;if(o.k=='bowl'){things=things.filter(q=>q!==o.ball);$('lane').style.display='none'}
+ each(()=>{if(g.st=='hide')outOf();if(['bowlback','setpins','watch'].includes(g.goal?.act))g.goal=null;g.think=.5+R()});
+}
+
+/* Hide and seek. A spot is a platform and a place on it; e is how high above it the edge is that they hide behind,
+   and side is -1 or 1 for the left or right edge of a window. */
+function spots(){
+ const L=[];for(const p of above(plats())){if(!(p.id>0))continue;const i=wins.findIndex(w=>w.id===p.id),w=wins[i];if(p.x2-p.x1>110)for(let k=0;k<2;k++)L.push({id:p.id,x:p.x1+35+R()*(p.x2-p.x1-70),e:0});
+  if(!w||!(w.h>170))continue;for(const side of[-1,1]){const x=side<0?w.x:w.x+w.w,s=at(x+side*50,w.y+100);
+   if(Math.abs((side<0?p.x1-12:p.x2+12)-x)<3&&x+side*50>s.x&&x+side*50<s.x+s.w&&w.y+140<s.y+s.h&&!wins.slice(0,i).some(o=>o.x<x+45&&o.x+o.w>x-45&&o.y<w.y+140&&o.y+(o.h||0)>w.y+20))L.push({id:p.id,x:side<0?p.x1+6:p.x2-6,e:0,side})}}
+ const id=base();if(have.some(Boolean))L.push({id,x:tinX,e:40});if(part(ROOF))L.push({id,x:hutX()-hd*22,e:138});if(part(BATH))L.push({id,x:bathX(),e:38});for(const f of plats().filter(p=>p.f))for(let k=0;k<2;k++)L.push({id:f.id,x:someX(f),e:0});return L;
+}
+function hideAll(){
+ game={k:'seek',t:T,n:all().length};let was=null;
+ each(()=>{const L=spots().filter(s=>!was||s.id!==was.id||Math.abs(s.x-was.x)>130),W2=L.filter(s=>s.id>0),s=any(W2.length&&R()<.8?W2:L.length?L:spots());was=s;
+  puff(g.x,g.y-40,'#fff3df',14);const p=plats().find(p=>p.id===s.id&&s.x>=p.x1-14&&s.x<=p.x2+14);g.spot=s;g.on=s.id;g.x=s.x;g.y=p.y;g.vx=g.vy=0;g.dir=s.side||(R()<.5?-1:1);g.show=0;g.up=T+3+R()*3;set('hide',1e9)});
+ giggle();const s=at(mouse.x,mouse.y);say(s.x+s.w/2,s.y+s.h*.3,'Find them!',2.5);
+}
+/* where it is drawn while hiding, and what may be seen of it */
+function pose(){
+ const s=g.spot,h=g.show;if(s.side){const w=wins.find(w=>w.id===g.on)||{x:g.x,w:0,y:g.y},x=s.side<0?w.x:w.x+w.w,y=w.y+128;return{x:x+s.side*(h-34*S),y,ang:s.side*.16,box:s.side<0?[x-200,y-200,200,260]:[x,y-200,200,260],hit:[s.side<0?x-h-6:x-3,y-g.tall*S,h+9,g.tall*S]}}
+ const e=g.y-s.e,b=s.e?s.e==40?30:39:200;return{x:g.x,y:e+g.tall*S-h,ang:0,box:[g.x-b,e-200,b*2,200],hit:[g.x-38*S,e-h-6,76*S,h+9]};
+}
+function peep(dt){
+ /* the longer it takes, the more they show; now and then one has to look */
+ const low=Math.min(30,13+(T-game.t)*.22),up=T>g.up&&T<g.up+1.3,to=T-game.t<1.2?0:up?(g.spot.side?46:58):low+Math.sin(T*2+g.who)*2;if(T>g.up+1.3){g.up=T+3.5+R()*4;if(R()<.4)giggle()}
+ g.show+=(to-g.show)*Math.min(1,dt*(up?9:5));
+}
+function outOf(){g.y-=g.spot.e;g.spot=null;g.on=null;g.vx=0;g.vy=-430;g.sq=-.2;set('air')}
+function found(q){as(q,()=>{puff(g.x,g.y-g.spot.e-20,'#ffe27a',12);outOf();mood('shock',1);chirp();bond(.5);g.hops=2});check()}
+function check(){
+ if(game?.k!='seek')return;const left=all().filter(q=>q.st=='hide');if(left.length){if(left.length<game.n){game.n=left.length;clink('pebble')}return}
+ const n=Math.max(1,Math.round(T-game.t)),q=SK,rec=!best[0]||n<best[0];if(rec)best[0]=n;save();game=null;chime('goal');jot('seek');say(q.x,q.y-190,`Found in ${n} s`+(rec?'. Your best yet!':`. Best: ${best[0]} s`),5);each(()=>g.think=1.5);
+}
+
+/* Bowling with the crockery. You throw, twice a round; Skrutt sends the ball back and Pyssla sets the pins up. */
+function setLane(){
+ const s=at(mouse.x,mouse.y),l=s.x<=0,r=s.x+s.w>=W;let d=l!==r?(r?1:-1):1;if(tinAt.n===s.n&&(tinX-s.x>s.w/2)===(d>0))d=-d;
+ const edge=d>0?s.x+s.w:s.x,y=s.y+s.h,x0=edge-d*410,f=plats().find(p=>p.f&&p.y===y&&x0>=p.a&&x0<=p.b),x1=clamp(x0-d*Math.min(780,s.w-530),f.x1+20,f.x2-20);
+ const ball=thing('bowl',x1,y-120,{rest:1e9});things.push(ball);
+ game={k:'bowl',d,edge,y,x0,x1,id:f.id,ball,pins:[],ph:'ready',round:1,go:1,score:0,down:0,t:T+90};pinsUp();
+ each(()=>{g.x=edge-d*(g.who?112:52);g.y=y-90;g.vx=g.vy=0;g.on=null;g.dir=-d;set('air');mood('grin',2)});puff(x0+d*110,y-40,'#fff3df',16);say(x1,y-230,'Throw the ball at the crockery',4);
+}
+function pinsUp(){const o=game;o.pins=Array.from({length:PINS},(_,i)=>({k:i%2?'teapot':'jar',r:SIZE[i%2?'teapot':'jar'],x:o.x0+o.d*i*44,y:o.y,vx:0,vy:0,a:0,va:0,st:0}));o.down=0;o.up=true;clink('porcelain');drawLane()}
+function drawLane(){
+ const o=game,v=$('lane'),w=460,h=240,X=o.edge-(o.d>0?w:0),keep=c;if(v.width!==w*D){v.width=w*D;v.height=h*D;v.style.width=w+'px';v.style.height=h+'px'}
+ v.style.display='';v.style.transform=`translate(${X}px,${o.y-h}px)`;c=v.getContext('2d');c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,w,h);c.setTransform(D,0,0,D,-X*D,(h-o.y)*D);
+ const a=o.x0+o.d*110;rr(a-150,o.y-4,300,4,2,'#c9935c');const q=o.edge-o.d*84;rr(q-3,o.y-150,6,150,2,'#8a5a34');rr(q-37,o.y-196,74,50,8,'#a9774a');rr(q-33,o.y-192,66,42,6,'#fff3df');
+ c.fillStyle='#3a1f4a';c.textAlign='center';c.font='700 24px "Segoe UI",sans-serif';c.fillText(o.score,q,o.y-168);for(let i=0;i<ROUNDS;i++)el(q-12+i*12,o.y-157,3.4,3.4,i<o.round-(o.ph=='over'?0:1)?'#e8483f':i===o.round-1?'#ffcf5c':'#d9c3dc');
+ for(const p of o.pins)item(p);c=keep;
+}
+function bowled(o){
+ o.rest=1e9;o.bored=false;if(game?.ball!==o||game.ph!='ready')return;const v=o.vx*game.d;game.t=T+90;if(v<150)return;
+ if((game.x0-o.x)*game.d<200){say(o.x,o.y-150,'From further back!');Object.assign(game,{ph:'prep',up:true,back:false,t:T+9});return}
+ game.ph='roll';game.t=T+6;game.n=(game.n||0)+1;o.bx=o.x;
+}
+const knock2=(p,v)=>{p.st=1;p.vx=v*(.25+R()*.25);p.vy=-150-R()*230;p.va=(R()*7+3)*Math.sign(v||1);clink('porcelain')};
+function bowling(dt){
+ const o=game,b=o.ball,d=o.d;if(!things.includes(b)){endGame();return}
+ let moving=false;for(const p of o.pins)if(p.st==1){moving=true;p.vy+=G*dt;p.x=clamp(p.x+p.vx*dt,Math.min(o.edge,o.edge-d*440)+20,Math.max(o.edge,o.edge-d*440)-20);p.y+=p.vy*dt;p.a+=p.va*dt;if(p.y>=o.y&&p.vy>0){p.y=o.y;if(p.vy>330){p.vy*=-.3;p.vx*=.6;p.va*=.5}else{p.st=2;p.a=Math.PI/2*Math.sign(p.va||1);p.vx=p.vy=p.va=0}}}
+ if(moving)drawLane();
+ if(o.ph=='roll'){
+  if(!b.held){const from=b.bx,h=o.y-b.y;for(const p of o.pins){const v=b.vx*d;if(p.st||v<110||h>32||(p.x-from)*d<-4||(b.x-p.x)*d<-18)continue;
+   if(p.safe===o.n){continue}if(R()<.07){p.safe=o.n;p.a=(R()-.5)*.3;clink('pebble');drawLane();continue} /* wobbles, but stays up */
+   knock2(p,b.vx);b.vx*=.54+R()*.18;const next=o.pins[o.pins.indexOf(p)+1];if(next&&!next.st&&R()<.2)knock2(next,b.vx*.7);if(b.vx*d<110){b.x=p.x+d*4;b.vx*=.2;break}}b.bx=b.x;
+   if(T>o.t||b.on!=null&&Math.abs(b.vx)<30||b.vx*d<0&&(b.x-o.x0)*d>200){o.ph='count';o.t=T+.9}}
+ }else if(o.ph=='count'&&T>o.t&&!moving){
+  const n=o.pins.filter(p=>p.st).length,got=n-o.down,every=n===PINS;o.down=n;o.score+=got+(every?(o.go===1?4:2):0);
+  say(o.x0+d*110,o.y-250,every?(o.go===1?'Strike! 4 extra':'All down! 2 extra'):got?`${got} down`:'Nothing!',2.6);
+  if(every)chime('goal');each(()=>mood(every||got>2?'grin':'shock',1.6));if(every)as(SK,giggle);else if(!got)as(PY.out?PY:SK,sigh);
+  const last=every||o.go===2;if(last&&o.round===ROUNDS){o.ph='over';o.t=T+2.8;drawLane();return}
+  o.up=!last;o.back=false;if(last){o.round++;o.go=1}else o.go=2;o.ph='prep';o.t=T+9;drawLane();each(()=>{if(['watch'].includes(g.goal?.act))g.goal=null;g.think=.1;if(g.st=='idle')g.t=Math.min(g.t,.6)});
+ }else if(o.ph=='prep'){
+  if(o.setT&&T>o.setT){o.setT=0;pinsUp()}
+  if(T>o.t){if(!o.up)pinsUp();if(!o.back)sendBack()} /* somebody got lost on the way */
+  if(o.up&&o.back){o.ph='ready';o.t=T+90}
+ }else if(o.ph=='over'&&T>o.t){
+  if(!o.told){o.told=true;const rec=o.score>best[1];if(rec)best[1]=o.score;save();jot('bowl');chime('goal');say(o.x0+d*110,o.y-260,`${o.score} points`+(rec?'. Your best yet!':`. Best: ${best[1]}`),5);each(()=>{mood('grin',3);if(g.st=='idle')g.hops=2});o.t=T+5}else endGame();
+ }else if(o.ph=='ready'&&T>o.t)endGame();
+}
+function sendBack(){const o=game,b=o.ball;o.back=true;b.on=b.on??null;b.vx=(o.x1-b.x)*.56;b.va=b.vx/b.r;boing(true)}
+function games(dt){
+ if(sayT&&T>sayT){sayT=0;$('say').hidden=true}if(!game)return;if(quiet||away){endGame();return}fun=T;
+ if(game.k=='bowl')bowling(dt);else{check();if(game&&T-game.t>90){const n=all().filter(q=>q.st=='hide').length;endGame();jot('seek');as(SK,giggle);each(()=>mood('grin',3));say(SK.x,SK.y-190,n>1?'Nobody found us!':'One got away!',4)}}
+}
+
 /* Wishes: now and then one of them thinks of something, and you can give it. No harm done if you do not.
    What it is, who can wish for it and when, and its picture. New kinds go last: the diary saves them by number. */
 const WISHES=[
@@ -345,7 +443,9 @@ const WISHES=[
  ['fly',()=>'a firefly',()=>!fly,()=>{halo(0,0,16,'#ffb52e');el(-5,-5,6,3.6,'#a9cdf0',.6);el(5,-5,6,3.6,'#a9cdf0',-.6);el(0,1,4,6.5,'#5a3275');el(0,5,3,3,'#ffcf5c')}],
  ['crockery',()=>'something to push off a ledge',()=>!g.who&&!things.some(o=>o.k=='teapot'||o.k=='jar'),()=>prop('teapot',.6)()],
  ['net',()=>'a football goal',()=>!g.who&&!net,()=>{c.strokeStyle='#a996d6';c.lineWidth=1.2;c.beginPath();for(let k=-10;k<14;k+=5){c.moveTo(k,-10);c.lineTo(k,12);c.moveTo(-14,k);c.lineTo(14,k)}c.stroke();line('M-14 13V-11H14V13','#e88ba4',3.6)}],
- ['wear',a=>WARES[a][1],()=>false,a=>{const[k,x,y]=WARES[a][5];c.scale(k*.7,k*.7);c.translate(-x,-y);WARES[a][4](0)}]],RIDE=3,WEAR=7;
+ ['wear',a=>WARES[a][1],()=>false,a=>{const[k,x,y]=WARES[a][5];c.scale(k*.7,k*.7);c.translate(-x,-y);WARES[a][4](0)}],
+ ['seek',()=>'a game of hide and seek',()=>!calmly,()=>{path('M-9-2Q-12-14-2-16Q8-17 9-2Z',COATS[coat][1]);el(-3,-7,3.4,3.8,'#fff6d6');el(4,-7,3,3.4,'#fff6d6');el(-2.4,-6.6,1.3,1.8,'#2a1230');el(4.4,-6.6,1.2,1.7,'#2a1230');rr(-17,-3,34,16,3,'#8d7cc9');rr(-14,3,28,8,1,'#fff3df')}],
+ ['bowl',()=>'a game of bowling',()=>!calmly,()=>{c.save();c.scale(.6,.6);c.translate(-14,7);item({k:'bowl',r:0,x:0,y:0,a:0});c.translate(33,1);c.scale(.8,.8);item({k:'teapot',r:0,x:0,y:0,a:.15});c.restore()}]],RIDE=3,WEAR=7;
 let wish=null,wishT=120+R()*180,lastWish=-1,lent=0;
 const wishText=()=>WISHES[wish.k][1](wish.a);
 function dream(q,k,a=0){wish={q,k,a,t:calmly?300:180,s:0,duck:0};lastWish=k;const v=$('think'),keep=c,w=72,h=82;v.width=w*D;v.height=h*D;v.style.width=w+'px';v.style.height=h+'px';c=v.getContext('2d');c.setTransform(D,0,0,D,36*D,32*D);
@@ -361,26 +461,26 @@ function longing(dt){
  if(lent&&T>lent){lent=0;if(fly){cmd('fly',false);send('fly 0')}}
  if(net?.lent&&T>net.play+45){cmd('net',false);send('net 0')}
  if(!wish){
-  if(T<wishT||quiet||away||playing()||calmly&&!mode||drowsy()>1)return;const L=all().filter(q=>ready(q));if(!L.length)return;const q=any(L);
+  if(T<wishT||quiet||away||playing()||game||calmly&&!mode||drowsy()>1)return;const L=all().filter(q=>ready(q));if(!L.length)return;const q=any(L);
   as(q,()=>{const K=WISHES.flatMap((w,k)=>k!==lastWish&&w[2]()?[k]:[]),wear=on.flatMap((o,i)=>wares>>i&1&&!o&&wearing(WARES[i][3])<0?[i]:[]);if(wear.length&&lastWish!==WEAR)K.push(WEAR);if(!K.length){wishT=T+60;return}const k=any(K);dream(q,k,k===WEAR?any(wear):0)});return}
  const q=wish.q;if(!q.out||quiet||away||wish.k===RIDE&&!plats().some(p=>p.id>0)){forget();return}
  if(q.petted&&WISHES[wish.k][0]=='pet'&&(wish.s+=dt)>1.2){give('pet',q);return}
  if(wishful()&&(wish.t-=dt)<=0){as(q,()=>{if(g.st=='idle'){mood('want',1.2)}});forget()}
 }
 /* the bubble hides while they sleep, bathe or are carried about */
-const wishful=()=>!!wish&&!['in','sleep','bath','drag','hang'].includes(wish.q.st),bubble=()=>{const q=wish.q,s=at(q.x,q.y-20),d=q.x+92>s.x+s.w?-1:1;return{x:q.x+d*46,y:Math.max(s.y+34,q.y-q.tall*S-(calm?30:30+Math.sin(T*1.5)*2)),d}};
+const wishful=()=>!!wish&&!['in','sleep','bath','drag','hang','hide'].includes(wish.q.st),bubble=()=>{const q=wish.q,s=at(q.x,q.y-20),d=q.x+92>s.x+s.w?-1:1;return{x:q.x+d*46,y:Math.max(s.y+34,q.y-q.tall*S-(calm?30:30+Math.sin(T*1.5)*2)),d}};
 function drawWish(){const v=$('think'),y=wishful();v.style.display=y?'':'none';if(!y)return;const b=bubble(),t=`translate(${Math.round(b.x-36)}px,${Math.round(b.y-32)}px) scaleX(${b.d})`;if(v.tf!==t)v.style.transform=v.tf=t;const o=wish.duck?'.35':'1';if(v.op!==o)v.style.opacity=v.op=o}
 const overWish=p=>{if(!wishful())return false;const b=bubble();return Math.hypot((p.x-b.x)/32,(p.y-b.y)/27)<1},onWish=p=>overWish(p)&&!wish.duck&&!(calmly&&!mode);
 /* A click on the bubble gives what can be given that way. A cuddle and a lift take your hand. */
 function answer(){
  const w=wish,k=WISHES[w.k][0];if(k=='wear'){cmd('hoard','wardrobe');return}
  as(w.q,()=>{if(k=='pet'||k=='ride'){mood('want',1.6);g.sq=.15;chirp();return}
-  cmd(k,k=='ball'?any(['foot','tennis']):true);if(k=='fly'){lent=T+75;send('fly 1')}if(k=='net'){net.lent=true;send('net 1')}});
+  k=='seek'||k=='bowl'?cmd('game',k):cmd(k,k=='ball'?any(['foot','tennis']):true);if(k=='fly'){lent=T+75;send('fly 1')}if(k=='net'){net.lent=true;send('net 1')}});
 }
 
 /* Take the house to another screen, and the goblins with it. */
 function shift(){
- if(scr.length<2)return;const L=[...scr].sort((a,b)=>a.n-b.n),was=L.find(s=>s.n===tinAt.n)||scr[0],to=L[(L.indexOf(was)+1)%L.length];if(ptr)lift();leave();
+ if(scr.length<2)return;const L=[...scr].sort((a,b)=>a.n-b.n),was=L.find(s=>s.n===tinAt.n)||scr[0],to=L[(L.indexOf(was)+1)%L.length];if(ptr)lift();leave();endGame();
  tinAt={n:to.n,x:clamp(tinAt.x/was.w*to.w,60,to.w-60)};placeTin();save();chime();puff(hutX(),tinY-60,'#ffe27a',20);
  each(()=>{letGo(false);dropFake(false);if(g.st=='in'){g.x=hutX();g.y=tinY;g.on=base();return}dropLug();g.brick=null;g.goal=null;g.hops=0;g.pounce=null;g.vx=g.vy=g.spin=g.ang=0;g.x=clamp(tinX+hd*(330+g.who*70),to.x+40,to.x+to.w-40);g.y=tinY-70;g.on=null;set('air');mood('grin',2)});tag=null;
 }
@@ -487,7 +587,9 @@ const NOTES=[
  ['swap',(n,a)=>`Old Moss swapped ${WARES[a%8][1]} for some mushrooms.`,a=>{const[k,x,y]=WARES[a][5];c.scale(k*.62,k*.62);c.translate(-x,-y);WARES[a][4](0)}],
  ['bag',(n,a)=>`There was ${an(FINDS[a][0])} in the mystery bag.`,a=>FINDS[a][2]()],
  ['moth',n=>`A moth came to look at the light${times(n)}. Skrutt felt very important.`,()=>{el(0,0,17,17,'#36428a');path('M0 2Q-6-14-15-9Q-14 1 0 4Q14 1 15-9Q6-14 0 2Z','#cdeede');path('M0 3Q-9 4-7 13Q-2 10 0 4Q2 10 7 13Q9 4 0 3Z','#b4e0d0');el(0,1,1.8,6,'#fff6e6')}],
- ['wish',(n,a)=>`${NAMES[a/1000|0]} wished for ${WISHES[(a%1000)/20|0][1](a%20)}, and got it${times(n)}.`,a=>WISHES[(a%1000)/20|0][3](a%20)]];
+ ['wish',(n,a)=>`${NAMES[a/1000|0]} wished for ${WISHES[(a%1000)/20|0][1](a%20)}, and got it${times(n)}.`,a=>WISHES[(a%1000)/20|0][3](a%20)],
+ ['seek',n=>`They played hide and seek${times(n)}. Skrutt's horn stuck out.`,a=>face(0)],
+ ['bowl',n=>`They went bowling with the crockery${times(n)}. Nothing broke, says Skrutt.`,()=>{c.scale(.9,.9);item({k:'bowl',r:0,x:0,y:0,a:0})}]];
 /* days worth a line of their own */
 const DAYS={1201:'First of December. The hats came out.',1213:'Lucia. Pyssla wanted candles. Skrutt was not allowed near them.',1224:'Christmas Eve. Nobody could sit still.',1231:'The last day of the year. They stayed up to look for fireworks.',101:'A new year. It looks a lot like the old one.',1031:'Halloween. Skrutt did not need a costume.'};
 let diary=[],diaryT=0,view='hoard',leaf=-1;
@@ -548,7 +650,7 @@ function showHouse(){
 function togglePanel(v){if(v){view=typeof v=='string'?v:'hoard';leaf=-1;showPanel()}else panel.hidden=true;hop();heat()}
 
 /* world: id 0 is the taskbar edge, other ids are real windows */
-const SIZE={teapot:20,jar:17,snack:15,bolt:11,find:14,shroom:15,foot:16,tennis:10.5},BOUNCE={foot:.66,tennis:.78};
+const SIZE={teapot:20,jar:17,snack:15,bolt:11,find:14,shroom:15,foot:16,tennis:10.5,bowl:15},BOUNCE={foot:.66,tennis:.78,bowl:.22};
 const round=o=>o.k=='bolt'||!!BOUNCE[o.k];
 /* after a good game the ball is left alone for a while */
 const tire=o=>{if(o.kicks>13){o.kicks=0;o.rest=T+40+R()*50}};
@@ -573,7 +675,7 @@ function lay(dx,dy){
  W=Math.max(...scr.map(s=>s.x+s.w));H=Math.max(...scr.map(s=>s.y+s.h));
  for(const o of[SK,PY,...things,...(fly?[fly]:[]),...sparks]){o.x+=dx;o.y+=dy}
  if(dx||dy){wins=wins.map(w=>({...w,x:w.x+dx,y:w.y+dy,s:w.s.map(([a,b])=>[a+dx,b+dx])}));mouse={x:mouse.x+dx,y:mouse.y+dy};mv.px+=dx;mv.py+=dy}
- placeTin();if(net)putNet();if(guest)leave();
+ placeTin();if(net)putNet();if(guest)leave();endGame();
  each(()=>{g.x=clamp(g.x,30,W-30);if(g.st=='in'){g.x=hutX();g.y=tinY;g.on=base();return}if(['drag','hang'].includes(g.st))return;if(!(g.on>0)){g.y=Math.min(g.y,ground(g.x,g.y)-2);g.on=null;g.goal=null;set('air')}});
  for(const o of things){o.x=clamp(o.x,20,W-20);if(!(o.on>0)){o.y=Math.min(o.y,ground(o.x,o.y)-2);o.on=null}}
 }
@@ -679,7 +781,7 @@ function aside(){
 function dodge(){
  each(()=>{if(g.duck&&!onG(mouse))g.duck=0});for(const o of things)if(o.duck&&!overO(o,mouse))o.duck=0;if(tinDuck&&!overTin(mouse))tinDuck=0;if(guest?.duck&&!overGuest(mouse))guest.duck=0;if(wish?.duck&&!overWish(mouse))wish.duck=0;
  if(ptr||T-moveT<.6)return;
- const q=onWho(mouse);if(q){if(q.pet<.1)as(q,aside);return}
+ const q=onWho(mouse);if(q){if(q.pet<.1&&q.st!='hide')as(q,aside);return}
  if(T-moveT<1.4)return;const o=onO(mouse);if(o)o.duck=90;else if(onTin(mouse))tinDuck=90;else if(onGuest(mouse))guest.duck=90;else if(onWish(mouse))wish.duck=90;
 }
 
@@ -709,6 +811,7 @@ window.cmd=(k,v)=>{
  if(k=='diary'){diary=[];for(let i=0;i+3<v.length;i+=4)if(v[i]>20200000&&v[i+3]&&readable(v[i+1],v[i+2]))diary.push(v.slice(i,i+4))}
  if(k=='season'){festive=v;look()}
  if(k=='shift')shift();
+ if(k=='game')v?play2(v):endGame();
  if(k=='ball'||k=='crockery'||(k=='fly'||k=='net')&&v)give(k);if(k=='fly'&&!v)lent=0;
  if(k=='soon'){snailT=T+40;mothT=T+40;wishT=T+12} /* for trying the visitors out */
  const wake=()=>quiet||each(()=>{if(['sleep','in','bath'].includes(g.st))set('idle',.3);if(g.goal?.act!='stash')g.goal=null;g.think=.2+g.who*R()*.5}),near=()=>clamp(g.x+(R()<.5?-1:1)*(120+R()*200),40,W-40);
@@ -723,10 +826,10 @@ window.cmd=(k,v)=>{
  if(k=='mode'){const was=mode;mode=v;busy=0;if(away){away=false;settle(false)}if(v!==was||v==1){settle(v==1);if(v==2)wake()}}
  if(k=='quiet'){quiet=v;if(v)headHome();else each(()=>{if(['sleep','in'].includes(g.st)){set('idle',.3+R());mood('grin',2)}g.goal=null})}
  if(k=='house'){hutOn=v;fresh();if(!v)each(()=>{if(g.st=='in')set('idle',.3);if(g.st=='bath')set('idle',.3);g.brick=null;if(['home','bath','build','take'].includes(g.goal?.act))g.goal=null});drawTin();drawHut();if(!panel.hidden)showPanel()}
- if(k=='net'){if(v){const s=at(mouse.x,mouse.y),l=s.x<=0,r=s.x+s.w>=W;net={d:l!==r?(r?1:-1):tinX<W/2?1:-1,play:T+60,peb:[],q:[],n:[0,0],over:0};putNet();if(!things.some(o=>BOUNCE[o.k])){const q=at(net.x,net.y);things.push(thing('foot',q.x+q.w/2,Math.max(q.y+60,q.y+q.h-420),{play:T+45}))}wake()}else{net=null;fresh();drawNet();each(()=>{if(['keep','score'].includes(g.goal?.act))g.goal=null})}}
+ if(k=='net'){if(v){endGame();const s=at(mouse.x,mouse.y),l=s.x<=0,r=s.x+s.w>=W;net={d:l!==r?(r?1:-1):tinX<W/2?1:-1,play:T+60,peb:[],q:[],n:[0,0],over:0};putNet();if(!things.some(o=>BOUNCE[o.k])){const q=at(net.x,net.y);things.push(thing('foot',q.x+q.w/2,Math.max(q.y+60,q.y+q.h-420),{play:T+45}))}wake()}else{net=null;fresh();drawNet();each(()=>{if(['keep','score'].includes(g.goal?.act))g.goal=null})}}
  if(k=='coat'){coat=v;drawNet()}
  if(k=='tricks'){tricks=v;if(!v){letGo(false);dropFake(false);if(g.goal?.cur)g.goal=null;if(g.pounce?.cur)g.pounce=null}}
- if(k=='state'){g.trust=clamp(v[0],0,100);const n=FINDS.length;have=FINDS.map((_,i)=>v[i+2]||0);PY.trust=clamp(v[n+2]??20,0,100);built=v[n+3]||0;tinAt={n:v[n+4]||0,x:v[1]};basket=v.slice(n+6,n+6+Math.min(FULL,v[n+5]||0)).filter(k=>SHROOMS[k]);{const e=n+6+(v[n+5]||0);owned=v[e]&0xffff|FIRST;laid=Math.min(COST-1,v[e+1]||0);want=v[e+2]<16?v[e+2]:0;worn=LOOKS.map((_,i)=>{const k=v[e+3+i]&3;return owns(i*4+k)?k:0});polish=v[e+7]||0;wares=v[e+8]&255;on=WARES.map((_,i)=>wares>>i&1&&v[e+9+i]<3?v[e+9+i]:0)}placeTin();if(T<2){const s=at(tinX,tinY);SK.x=clamp(tinX+hd*(380+R()*300),s.x+40,s.x+s.w-40);PY.x=clamp(SK.x+hd*240,s.x+40,s.x+s.w-40)}}
+ if(k=='state'){g.trust=clamp(v[0],0,100);const n=FINDS.length;have=FINDS.map((_,i)=>v[i+2]||0);PY.trust=clamp(v[n+2]??20,0,100);built=v[n+3]||0;tinAt={n:v[n+4]||0,x:v[1]};basket=v.slice(n+6,n+6+Math.min(FULL,v[n+5]||0)).filter(k=>SHROOMS[k]);{const e=n+6+(v[n+5]||0);owned=v[e]&0xffff|FIRST;laid=Math.min(COST-1,v[e+1]||0);want=v[e+2]<16?v[e+2]:0;worn=LOOKS.map((_,i)=>{const k=v[e+3+i]&3;return owns(i*4+k)?k:0});polish=v[e+7]||0;wares=v[e+8]&255;on=WARES.map((_,i)=>wares>>i&1&&v[e+9+i]<3?v[e+9+i]:0);const b=e+9+WARES.length;best=[v[b]||0,v[b+1]||0]}placeTin();if(T<2){const s=at(tinX,tinY);SK.x=clamp(tinX+hd*(380+R()*300),s.x+40,s.x+s.w-40);PY.x=clamp(SK.x+hd*240,s.x+40,s.x+s.w-40)}}
  if(k=='pal'&&v!==PY.out){as(PY,()=>{if(v){PY.out=true;g.x=clamp(SK.x+(SK.x<W/2?260:-260),40,W-40);g.y=-20;g.vx=g.vy=0;g.on=null;g.goal=null;set('air')}
   else{if(ptr?.g===PY)ptr=null;dropLug();if(g.carry!=null){const n=g.carry;g.carry=null;stash(n)}g.goal=null;tag=null;g.pet=0;if(SK.goal?.who)SK.goal=null;PY.out=false}});PY.cv.style.visibility=v?'visible':'hidden';drawHut();if(!panel.hidden)showPanel()}
  if(k=='hoard')togglePanel((panel.hidden||view!=(v||'hoard'))&&(v||'hoard'));
@@ -756,6 +859,8 @@ function doze(){
 const sleepy=()=>g.bed||R()<[0,.16,.5][drowsy()];
 /* What comes before anything either of them feels like. Returns a goal, true when already seen to, or nothing. */
 function duty(P){
+ if(game?.k=='bowl'){const o=game;if(o.ph=='prep'){if(!o.up&&!o.setT&&(g.who||!PY.out))return{id:o.id,x:o.x0+o.d*110,act:'setpins'};if(!g.who&&!o.back&&o.ball.on!=null)return{o:o.ball,act:'bowlback'}}
+  const x=o.edge-o.d*(g.who?112:52);if(Math.abs(g.x-x)<12&&g.on===o.id){g.dir=-o.d;set('idle',.3);return true}return{id:o.id,x,act:'watch'}}
  if(quiet||away){
   g.brick=null;if(g.lug)return g.lug=='shroom'?toBasket('store'):{id:g.on,x:g.x,act:'place'};if(g.carry!=null){g.keep=true;return toTin('stash')}
   const h=indoors();if(h)return h;if(Math.abs(g.x-tinX)<190&&g.on===base()){set('sleep',300);return true}return{id:base(),x:tinX+hd*(g.who?110:70),act:'nap'}}
@@ -784,7 +889,7 @@ function potter(){
  const loose=things.find(o=>o.k=='find'&&free(o)&&T-o.born>(o.gift?45:6));if(loose)return g.goal={o:loose,act:'fetch'};
  const fallen=up.length&&things.find(o=>(o.k=='teapot'||o.k=='jar')&&free(o)&&(o.on===0||o.on<-9)&&T>(o.leave||0));if(fallen&&R()<.7)return g.goal={o:fallen,act:'lift'};
  const r=R();
- const still=things.find(o=>BOUNCE[o.k]&&free(o)&&!o.vx&&canReach(o));if(still&&g.trust>=35&&onScreen()&&T>(g.bringT||0)&&R()<(calmly?.08:.3)){g.bringT=T+60+R()*60;return g.goal={o:still,act:'lift'}}
+ const still=things.find(o=>BOUNCE[o.k]&&o.k!='bowl'&&free(o)&&!o.vx&&canReach(o));if(still&&g.trust>=35&&onScreen()&&T>(g.bringT||0)&&R()<(calmly?.08:.3)){g.bringT=T+60+R()*60;return g.goal={o:still,act:'lift'}}
  const bolt=toy();if(bolt&&R()<.75)return g.goal={o:bolt,act:'kick'};
  if(sleepy())return doze();
  if(T>(g.supT||0)&&basket.length>2&&R()<.3){g.supT=T+260+R()*300;return g.goal=toBasket('supper')}
@@ -860,6 +965,9 @@ function arrive(q){
  else if(q.act=='bath'){if(!part(BATH)){set('idle',.5);return}g.x=bathX();g.dir=-hd;jot('bath',g.who);set('bath',12+R()*12);mood(g.who?'grin':'want',g.who?30:5);splash();puff(g.x,g.y-46,'#a9dcef',12)}
  else if(q.act=='take'){const L=have.flatMap((n,i)=>n>1?[i]:[]);set('idle',.5);if(L.length&&Math.abs(g.x-tinX)<90){g.dir=hd;g.brick=L[R()*L.length|0];clink();g.think=.3}}
  else if(q.act=='build'){g.dir=Math.sign(hutX()-g.x)||1;set('steal',2.6);g.make=true}
+ else if(q.act=='bowlback'){if(game?.ball===q.o&&!game.back){g.dir=-game.d;g.sq=-.12;sendBack()}g.think=.4;set('idle',.4)}
+ else if(q.act=='setpins'){if(game?.pins){game.setT=T+1.1;set('steal',1.1)}}
+ else if(q.act=='watch'){if(game)g.dir=-game.d;g.think=.1;set('idle',.2)}
  else if(q.act=='barter'){g.dir=Math.sign((guest?.x??g.x+1)-g.x)||1;set('idle',1.5);mood('grin',2);if(trading()&&!guest.swaps)trade(BAG)}
  else if(q.act=='greet'){g.hops=3;mood('grin',3);g.who?chirp():giggle();set('idle',.1)}
  else if(q.act=='aside'){g.dir=Math.sign(mouse.x-g.x)||1;set('idle',1.5+R());g.think=1.5}
@@ -900,7 +1008,7 @@ function brain(dt){
  }
  const d=tx-g.x;
  if(Math.abs(d)<5){if(dest===cur){if(q.o)g.dir=Math.sign(q.o.x-g.x)||1;if(q===g.goal)arrive(q)}else{g.ign=drop;set('crouch',.16)}return}
- g.dir=Math.sign(d);const v=(q.o&&BOUNCE[q.o.k]?275:q.chase||g.fake||['kick','eat','flee','tag','aside','keep','greet'].includes(q.act)?230:q.roll?190:(calmly?80:125)*[1,.85,.7][drowsy()])*S*g.sp;g.x+=clamp(d,-v*dt,v*dt);g.walk+=v*dt/(11*S);g.moving=true;if(q.roll)g.ang+=g.dir*v*dt/(34*S);
+ g.dir=Math.sign(d);const v=(q.o&&BOUNCE[q.o.k]?275:q.chase||g.fake||['kick','eat','flee','tag','aside','keep','greet','bowlback','setpins'].includes(q.act)?230:q.roll?190:(calmly?80:125)*[1,.85,.7][drowsy()])*S*g.sp;g.x+=clamp(d,-v*dt,v*dt);g.walk+=v*dt/(11*S);g.moving=true;if(q.roll)g.ang+=g.dir*v*dt/(34*S);
 }
 function live(dt,P){
  g.moving=false;g.moodT-=dt;if(g.moodT<0)g.mood='';g.sq*=Math.pow(.002,dt);g.pet=Math.max(0,g.pet-dt*.55);g.blink-=dt;if(g.blink<-.13)g.blink=1.5+R()*4;
@@ -931,6 +1039,7 @@ function live(dt,P){
   if(g.hops>0&&g.t<=0&&g.pet<.15&&!g.sulk){const p=under(P,g.on,g.x);g.hops--;if(p){if(g.x+g.dir*50<p.x1||g.x+g.dir*50>p.x2)g.dir*=-1;g.goal=null;leap(clamp(g.x+g.dir*46,p.x1,p.x2),g.y,20);g.petted=false;return}}
   if(T>(g.peek||0)){g.peek=T+.5;if((!g.goal||['rest','dust','tinker','tumble','snuggle','nap'].includes(g.goal.act))&&!g.sulk&&!tag&&g.carry==null&&!g.lug&&!g.fake&&R()<.6&&toy()){g.goal=null;g.ang=Math.atan2(Math.sin(g.ang),Math.cos(g.ang));g.think=Math.min(g.think,0)}}
   if(g.t<=0&&g.pet<.15)brain(dt);if(g.pet>.15){if(g.goal?.act!='stash')g.goal=null;g.think=1}}
+ else if(g.st=='hide'){if(game?.k=='seek')peep(dt);else outOf()}
  else if(g.st=='in'){if(!quiet&&!away&&(g.t-=dt)<=0){set('idle',.6);g.think=.3;mood('grin',1.5);hop()}else if(sound&&T>nextLull){nextLull=T+6+R()*8;lull(.7)}}
  else if(g.st=='crouch'){g.sq=.2;g.t-=dt;if(g.t<=0){
   const q=g.pounce;if(q&&(q.cur?tricks:fly)){const x=q.cur?mouse.x:fly.x,y=q.cur?mouse.y+14+96*S:fly.y+40*S;leap(g.x+2*clamp(x-g.x,-110,110),g.y,clamp(g.y-y+12,40,MAXJ));g.pounce=q}
@@ -959,7 +1068,7 @@ function step(dt){
  T+=dt;if(dirty&&T>saveT)save();if(diaryT&&T>diaryT)saveDiary();if(T>skyT){skyT=T+5;look()}
  if(T>sproutT){const s=seeds-->0;sprout(s?R():0);sproutT=T+(s?1:(60+R()*90)*(sky.month>7&&sky.month<11?.55:1))}
  {const k=Math.min(1,dt*12);mv.x+=((mouse.x-mv.px)/dt-mv.x)*k;mv.y+=((mouse.y-mv.py)/dt-mv.y)*k;mv.px=mouse.x;mv.py=mouse.y}
- const P=plats();each(()=>live(dt,P));visit(dt);longing(dt);dodge();purr(sound&&all().some(q=>q.petted));
+ const P=plats();each(()=>live(dt,P));games(dt);visit(dt);longing(dt);dodge();purr(sound&&all().some(q=>q.petted));
  if(tag&&(T>tag.until||all().some(q=>['drag','hang','sleep','eat','in','bath'].includes(q.st)||q.sulk>0))){tag=null;each(()=>{if(['tag','flee'].includes(g.goal?.act)&&!g.fake)g.goal=null})}
  /* give each other a little room */
  if(PY.out&&SK.on!=null&&SK.on===PY.on&&SK.st=='idle'&&PY.st=='idle'&&!SK.moving&&!PY.moving){const d=PY.x-SK.x;if(Math.abs(d)<46){const x=PY.x+(d<0?-1:1)*40*dt;if(under(P,PY.on,x))PY.x=clamp(x,24,W-24)}}
@@ -1058,6 +1167,7 @@ function item(o){
   for(let i=0;i<5;i++){const a=i*Math.PI*.4-Math.PI/2,X=Math.cos(a),Y=Math.sin(a);c.strokeStyle='#d9c3dc';c.lineWidth=1.6;c.beginPath();c.moveTo(X*6,Y*6);c.lineTo(X*13,Y*13);c.stroke();five(X*15.5,Y*15.5,5.6,['#f3b3b0','#a9dcd0','#c9b8ee','#f7d79a','#a9cdf0'][i])}
   five(0,0,6.4,'#c9a6dc');c.restore();el(-5.5,-8,3.6,2.2,'#ffffffcc',-.6)}
  if(o.k=='tennis'){const q='M-10.5 0A10.5 10.5 0 1 0 10.5 0A10.5 10.5 0 1 0-10.5 0Z';path(q,'#dcea9a');c.save();c.clip(shape(q));path('M-11 4Q2 12 11 1V12H-11Z','#c8da82');line('M-11-5Q-1-3-3 11M11 5Q1 3 3-11','#fffbe8',2.2);c.restore();el(-4,-5.5,2.4,1.5,'#ffffffcc',-.6)}
+ if(o.k=='bowl'){el(0,0,15,15,'#5b4a9e');path('M-14-5Q-4-15 9-12Q15-4 13 6Q4-8-14-5Z','#8573cf');path('M-13 7Q0 2 12 9Q4 17-6 14Z','#45377f');for(const[x,y]of[[1,-6],[7,-3],[2,1]])el(x,y,2,2,'#2a1f52');el(-6,-8,3,1.8,'#ffffff88',-.6)}
  if(o.k=='find')FINDS[o.n][2]();
  if(o.k=='bolt'){c.fillStyle='#c5cbe0';c.beginPath();for(let i=0;i<6;i++)c.lineTo(Math.cos(i*1.047)*11,Math.sin(i*1.047)*11);c.fill();el(0,0,5,5,'#59607f')}
  c.restore();
@@ -1122,7 +1232,7 @@ function drawSnow(){
 }
 /* Each piece has its own small layer, so only what changed is redrawn. */
 function draw(){
- const now=performance.now();each(()=>{const v=g.st=='in'?'0':g.duck?'.35':'1';if(g.op!==v)g.cv.style.opacity=g.op=v;if(g.st=='in')return;const w=need();if(w>40&&now-g.drawn<w-20&&g.was===w)return;g.drawn=now;g.was=w;const X=Math.round(g.x),Y=Math.round(g.y);c=g.gc;c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,GW,GH);c.setTransform(D,0,0,D,(GX-X)*D,(GY-Y)*D);if(g.glow>T)halo(g.x,g.y-g.tall*.45*S,80,'#8fe0ff');if(g.st=='bath')c.translate(0,-13);g.who?pyssla():goblin();if(g.st=='bath'){c.translate(g.x,g.y+13);c.scale(hd,1);cup()}g.cv.style.transform=`translate(${X-GX}px,${Y-GY}px)`});
+ const now=performance.now();each(()=>{const v=g.st=='in'?'0':g.duck?'.35':'1';if(g.op!==v)g.cv.style.opacity=g.op=v;if(g.st=='in')return;const w=need();if(w>40&&now-g.drawn<w-20&&g.was===w)return;g.drawn=now;g.was=w;const po=g.st=='hide'&&pose(),was=[g.x,g.y,g.ang];if(po)Object.assign(g,{x:po.x,y:po.y,ang:po.ang});const X=Math.round(g.x),Y=Math.round(g.y);c=g.gc;c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,GW,GH);c.setTransform(D,0,0,D,(GX-X)*D,(GY-Y)*D);if(po){c.save();c.beginPath();c.rect(...po.box);c.clip()}if(g.glow>T)halo(g.x,g.y-g.tall*.45*S,80,'#8fe0ff');if(g.st=='bath')c.translate(0,-13);g.who?pyssla():goblin();if(po){c.restore();[g.x,g.y,g.ang]=was}if(g.st=='bath'){c.translate(g.x,g.y+13);c.scale(hd,1);cup()}g.cv.style.transform=`translate(${X-GX}px,${Y-GY}px)`});
  if(hutLit!==lamps())drawHut();
  drawSnow();drawGuest();drawWish();const box2=$('props');
  for(const o of things){
@@ -1139,30 +1249,31 @@ function draw(){
 }
 
 /* pointer: the app only lets clicks reach this page while it is "hot" */
-const onG=p=>g.st!='hang'&&g.st!='in'&&Math.abs(p.x-g.x)<36*S&&p.y<g.y+4&&p.y>g.y-g.tall*S;
+const onG=p=>{if(g.st!='hide')return onBody(p);const[x,y,w,h]=pose().hit;return g.show>4&&p.x>x&&p.x<x+w&&p.y>y&&p.y<y+h};
+const onBody=p=>g.st!='hang'&&g.st!='in'&&Math.abs(p.x-g.x)<36*S&&p.y<g.y+4&&p.y>g.y-g.tall*S;
 const onWho=p=>all().reverse().find(q=>!q.duck&&as(q,()=>onG(p)));
 const overO=(o,p)=>Math.hypot(p.x-o.x,p.y-o.y+o.r)<o.r+9,onO=p=>[...things].reverse().find(o=>!o.home&&!o.duck&&!(calmly&&wild(o))&&overO(o,p));
 const overTin=p=>!tin.hidden&&Math.abs(p.x-tinX)<46&&p.y>tinY-56&&p.y<=tinY,onTin=p=>!tinDuck&&overTin(p);
 const onPanel=p=>{if(panel.hidden)return false;const b=panel.getBoundingClientRect();return p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom};
-function heat(){const pan=onPanel(mouse),h=!!(ptr||pan||!btn&&(onWho(mouse)||onO(mouse)||onTin(mouse)||onGuest(mouse)||onWish(mouse)));document.documentElement.style.cursor=h&&!pan?((onGuest(mouse)||onWish(mouse))&&!onWho(mouse)&&!onO(mouse)?'pointer':'grab'):'default';if(h!==hot){hot=h;send(h?'hot':'cold')}
+function heat(){const pan=onPanel(mouse),h=!!(ptr||pan||!btn&&(onWho(mouse)||onO(mouse)||onTin(mouse)||onGuest(mouse)||onWish(mouse)));document.documentElement.style.cursor=h&&!pan&&onWho(mouse)?.st!='hide'?((onGuest(mouse)||onWish(mouse))&&!onWho(mouse)&&!onO(mouse)?'pointer':'grab'):'default';if(h!==hot){hot=h;send(h?'hot':'cold')}
  /* the house and the goal never catch a click, and turn faint when the cursor is over them */
  const m=mouse,u=(m.x-hutX())*hd,v=tinY-m.y,a=u>-95&&u<175&&v>0&&v<(part(LOOKOUT)?270:185)?'.25':'1',b=net&&Math.abs(m.x-net.x-net.d*50)<75&&m.y<net.y&&m.y>net.y-210&&!ptr?'.35':'1';
  if(hut.op!==a)hut.style.opacity=hut.op=a;if(netc.op!==b)netc.style.opacity=netc.op=b}
-function stroke(d){if(['sleep','air','drag','hang','in'].includes(g.st)||g.fake)return;g.pet=Math.min(1.2,g.pet+Math.min(d,30)*.004);if(g.pet>.15&&g.st!='idle'&&g.st!='eat'&&g.st!='bath'&&!g.dig)set('idle',.4)}
+function stroke(d){if(['sleep','air','drag','hang','in','hide'].includes(g.st)||g.fake)return;g.pet=Math.min(1.2,g.pet+Math.min(d,30)*.004);if(g.pet>.15&&g.st!='idle'&&g.st!='eat'&&g.st!='bath'&&!g.dig)set('idle',.4)}
 function moved(d){
  ptr.move+=d;if(ptr.o||ptr.guest||ptr.wish)return;
- if(ptr.tin){if(ptr.move>8){const x=mouse.x-ptr.dx,s=at(x,mouse.y),was=hutX();tinAt={n:s.n,x:clamp(x-s.x,60,s.w-60)};placeTin();const d=hutX()-was;each(()=>{if(g.on===-1||g.on===-2||g.st=='in'||g.st=='bath'){g.x+=d;g.y+=g.on===-1||g.on===-2?0:tinY-g.y}});for(const o of things)if(o.on===-1||o.on===-2)o.x+=d}return}
+ if(ptr.tin){if(ptr.move>8){const x=mouse.x-ptr.dx,s=at(x,mouse.y),was=hutX();tinAt={n:s.n,x:clamp(x-s.x,60,s.w-60)};placeTin();for(const q of all())if(q.st=='hide'&&q.spot.e)found(q);const d=hutX()-was;each(()=>{if(g.on===-1||g.on===-2||g.st=='in'||g.st=='bath'){g.x+=d;g.y+=g.on===-1||g.on===-2?0:tinY-g.y}});for(const o of things)if(o.on===-1||o.on===-2)o.x+=d}return}
  as(ptr.g,()=>{if(g.st=='drag')return;stroke(d*1.4);if(Math.hypot(mouse.x-ptr.sx,mouse.y-ptr.sy)>52*S){dropLug();g.on=null;g.goal=null;g.pounce=null;g.pet=g.spin=g.vx=g.vy=0;set('drag');chirp()}});
 }
 addEventListener('pointerdown',e=>{
  if(e.button||ptr)return;mouse={x:e.clientX,y:e.clientY};if(onPanel(mouse))return;
- const q=onWho(mouse),o=q?null:onO(mouse),t=!q&&!o&&onTin(mouse),v=!q&&!o&&!t&&onGuest(mouse),u=!q&&!o&&!t&&!v&&onWish(mouse);if(!q&&!o&&!t&&!v&&!u)return;
+ const q=onWho(mouse),o=q?null:onO(mouse),t=!q&&!o&&onTin(mouse),v=!q&&!o&&!t&&onGuest(mouse),u=!q&&!o&&!t&&!v&&onWish(mouse);if(!q&&!o&&!t&&!v&&!u)return;if(q?.st=='hide'){fun=T;hurry();found(q);return}
  try{document.documentElement.setPointerCapture(e.pointerId)}catch{}
  hurry();fun=T;btn=false;if(o&&net&&BOUNCE[o.k]){net.play=T+60;each(()=>{if(g.carry==null&&!['build','take','eat'].includes(g.goal?.act)){g.goal=null;g.think=0;if(['sleep','in','bath','dance','steal'].includes(g.st)&&!quiet)set('idle',.1)}})}ptr={o,g:q,tin:t,guest:v,wish:u,dx:mouse.x-tinX,move:0,sx:mouse.x,sy:mouse.y};if(o){o.held=true;o.on=null;if(o.k=='shroom')o.loose=true}
 });
 function lift(){
  if(!ptr)return;const p=ptr;ptr=null;
- if(p.o){const o=p.o;o.held=false;o.vx=o.vy=0;if(round(o)){o.vx=clamp(mv.x*1.2,-2200,2200);o.vy=clamp(mv.y*1.2,-1900,900);o.va=o.vx/o.r;o.rest=o.kicks=0;o.bored=false;o.mine=!!net;o.judged=o.save=false;fun=T;o.play=T+45;if(p.move>8&&BOUNCE[o.k])give('ball');each(()=>{if(['sleep','in'].includes(g.st)&&!calmly&&!quiet)set('idle',.3);if(['rest','dust','tinker'].includes(g.goal?.act))g.goal=null;g.think=Math.min(g.think,.3)})}if(o.k=='shroom'&&Math.abs(mouse.x-baskX())<60&&tinY-mouse.y<90&&tinY-mouse.y>-10&&store(o.n)){o.dead=true;tap()}if(p.o.k=='find'&&(p.move<8||onTin(mouse))){p.o.home=true;if(p.o.gift)bond(2);hop()}}
+ if(p.o){const o=p.o;o.held=false;o.vx=o.vy=0;if(round(o)){o.vx=clamp(mv.x*1.2,-2200,2200);o.vy=clamp(mv.y*1.2,-1900,900);o.va=o.vx/o.r;o.rest=o.kicks=0;o.bored=false;o.mine=!!net;o.judged=o.save=false;fun=T;o.play=T+45;if(p.move>8&&BOUNCE[o.k])give('ball');if(o.k=='bowl')bowled(o);each(()=>{if(['sleep','in'].includes(g.st)&&!calmly&&!quiet)set('idle',.3);if(['rest','dust','tinker'].includes(g.goal?.act))g.goal=null;g.think=Math.min(g.think,.3)})}if(o.k=='shroom'&&Math.abs(mouse.x-baskX())<60&&tinY-mouse.y<90&&tinY-mouse.y>-10&&store(o.n)){o.dead=true;tap()}if(p.o.k=='find'&&(p.move<8||onTin(mouse))){p.o.home=true;if(p.o.gift)bond(2);hop()}}
  else if(p.wish){if(p.move<=20&&wish)answer()}
  else if(p.guest){if(p.move<=20){if(trading())cmd('hoard','shop');else if(guest){guest.t=Math.max(guest.t,0);tap()}}}
  else if(p.tin){if(p.move<=8)togglePanel(panel.hidden);else save()}
@@ -1186,7 +1297,7 @@ function frame(){
 /* How long this goblin can go between drawings, in milliseconds. */
 function need(){
  if(['air','drag','hang'].includes(g.st))return 16;
- if(g.st=='in')return 400;if(g.st=='sleep')return 140;if(g.st=='bath')return 85;
+ if(g.st=='hide')return 48;if(g.st=='in')return 400;if(g.st=='sleep')return 140;if(g.st=='bath')return 85;
  return g.st=='idle'&&!g.moving&&!g.goal&&!g.fake&&!g.shove&&!g.hops&&g.pet<.05&&Math.abs(g.sq)<.02&&Math.abs(g.ang)<.02?(calmly?110:85):calmly&&!ptr?42:32;
 }
 let timer=0,raf=0;

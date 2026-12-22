@@ -216,11 +216,12 @@ fn edges(wins: &[Win], area: &RECT, scale: f64) -> String {
         let x = |v: i32| (v - area.left) as f64 / scale;
         let _ = write!(
             s,
-            "{{id:{},x:{:.1},y:{:.1},w:{:.1},s:[",
+            "{{id:{},x:{:.1},y:{:.1},w:{:.1},h:{:.1},s:[",
             w.id,
             x(w.r.left),
             (y - area.top) as f64 / scale,
-            (w.r.right - w.r.left) as f64 / scale
+            (w.r.right - w.r.left) as f64 / scale,
+            (w.r.bottom - w.r.top) as f64 / scale
         );
         for (a, b) in open {
             let _ = write!(s, "[{:.1},{:.1}],", x(a), x(b));
@@ -385,6 +386,9 @@ fn main() {
     let clear = MenuItem::new("Clear everything away", true, None);
     let fly = CheckMenuItem::new("Firefly on the cursor", true, false, None);
     let goal = CheckMenuItem::new("Football goal", true, false, None);
+    let (seek, bowl) = (MenuItem::new("Hide and seek", true, None), MenuItem::new("Bowling", true, None));
+    let stop = MenuItem::new("Stop the game", true, None);
+    let games = Submenu::new("Play a game", true);
     let quiet = CheckMenuItem::new("Send them home", true, false, None);
     let hoard = MenuItem::new("Show hoard, house and trust", true, None);
     let diary = MenuItem::new("Read their diary", true, None);
@@ -409,9 +413,10 @@ fn main() {
     let _ = settings.append_items(&[
         &pal, &colour, &fur_menu, &house, &season, &tricks, &line(), &every, &next, &shift, &line(), &unseen, &boot,
     ]);
+    let _ = games.append_items(&[&seek, &bowl, &line(), &stop]);
     let menu = Menu::new();
     let _ = menu.append_items(&[
-        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &decorate, &line(), &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
+        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &decorate, &line(), &games, &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
     ]);
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -564,6 +569,7 @@ fn main() {
                 // Lent out from a wish, so the ticks in the menu follow.
                 "fly 0" | "fly 1" => fly.set_checked(m.ends_with('1')),
                 "net 0" | "net 1" => goal.set_checked(m.ends_with('1')),
+                "quiet 0" => quiet.set_checked(false),
                 "menu" => unsafe {
                     menu.show_context_menu_for_hwnd(hwnd as isize, None);
                 },
@@ -607,6 +613,12 @@ fn main() {
                 } else if id == season.id() {
                     save = true;
                     run(&format!("cmd('season',{})", season.is_checked()));
+                } else if id == seek.id() {
+                    run("cmd('game','seek')");
+                } else if id == bowl.id() {
+                    run("cmd('game','bowl')");
+                } else if id == stop.id() {
+                    run("cmd('game')");
                 } else if id == shift.id() {
                     run("cmd('shift')");
                 } else if id == unseen.id() {
@@ -703,6 +715,6 @@ mod tests {
         let w = |id, left, top, right, bottom| Win { id, r: RECT { left, top, right, bottom } };
         let area = RECT { left: -2560, top: 0, right: 2560, bottom: 1440 };
         let s = edges(&[w(1, -100, 100, 100, 900), w(2, -500, 300, 500, 900)], &area, 1.0);
-        assert!(s.contains("{id:2,x:2060.0,y:300.0,w:1000.0,s:[[2060.0,2460.0],[2660.0,3060.0],]}"), "{s}");
+        assert!(s.contains("{id:2,x:2060.0,y:300.0,w:1000.0,h:600.0,s:[[2060.0,2460.0],[2660.0,3060.0],]}"), "{s}");
     }
 }
