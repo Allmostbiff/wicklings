@@ -10,16 +10,17 @@ await page.run(`window.PACK = ${JSON.stringify(pack)}; window.played = new Set()
 const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { played.add(Object.keys(loaded).find(k => loaded[k] === this.buffer) ?? 'unknown'); return start.call(this, t); };
 audio(new OfflineAudioContext(2, 44100, 44100)); sound = 1; 0`);
 const soak = JSON.parse(await page.run(`(() => {
-  const L = [[one, 0], [${uneven}, 1]]; const summer = clock; let bad = [], still = [0, 0], longest = 0, seen = new Set(); const last = [0, 0];
+  const L = [[one, 0], [${uneven}, 1]]; const summer = clock; let bad = [], still = [0, 0], longest = 0, guests = new Set(), seen = new Set(); const last = [0, 0];
   for (const [list, winter] of L) {
   clock = winter ? () => new Date(2026, 11, 20, T / 25 % 240) : summer; look();
-  stage(600, 1200, () => { cmd('crockery'); cmd('ball', 'foot'); buildT = sproutT = 0; each(() => { g.supT = g.pickT = 0; g.digT = 20; g.palT = g.trickT = g.bringT = g.peek = g.bathT = 0; g.think = 1; }); }, list);
+  stage(600, 1200, () => { cmd('crockery'); cmd('ball', 'foot'); buildT = sproutT = 0; snailT = mothT = T + 60; each(() => { g.supT = g.pickT = 0; g.digT = 20; g.palT = g.trickT = g.bringT = g.peek = g.bathT = 0; g.think = 1; }); }, list);
   cmd('mode', 0);
   for (let i = 0; i < 180000; i++) {
     if (i % 400 === 0) { mouse = { x: 100 + R() * (W - 200), y: 100 + R() * (H - 200) }; moveT = T; }
     if (i % 100 === 0) idle(i % 60000 < 20000 ? 1 : i % 60000 < 40000 ? 60 : 400);
     if (i % 9000 === 0) wins = [0, 1].map(k => { const x = 80 + k * 1200 + R() * 400, w = 900; return { id: k + 1, x, y: 200 + R() * 600, w, s: [[x, x + w]], flips: [], dir: 0 }; });
-    if (i % 15000 === 0) cmd('snack');
+    if (i % 15000 === 0) { cmd('snack'); snailT = Math.min(snailT, T + 200); mothT = Math.min(mothT, T + 200); }
+    if (i % 9000 === 0) guests.add(guest?.k); if (guest && !isFinite(guest.x + guest.y)) bad.push([i, guest.k]);
     if (i % 50000 === 25000) { cmd('net', !net); if (net && things[0]) things[0].mine = true; }
     if (i === 90000) { built = 900; laid = 55; have = have.map(n => n + 1); placeTin(); }
     step(.02); if (i % 50 === 0) drawSnow();
@@ -27,7 +28,7 @@ const soak = JSON.parse(await page.run(`(() => {
     for (const q of all()) { const k = q.who; seen.add(q.st); still[k] = !['in', 'sleep'].includes(q.st) && !away && Math.abs(q.x - last[k]) < .5 ? still[k] + 1 : 0; last[k] = q.x; longest = Math.max(longest, still[k]); if (!isFinite(q.x + q.y + q.trust) || q.x < 0 || q.x > W || q.y > H + 150) bad.push([i, q.who, q.st, q.x | 0, q.y | 0]); }
     for (const o of things) if (!isFinite(o.x + o.y) || o.y > H + 60) bad.push([i, o.k, o.x | 0, o.y | 0]);
   } }
-  return JSON.stringify({ bad: bad.length, first: bad[0], longest: Math.round(longest / 50), seen: [...seen].join(' '), built, basket: basket.length, days: new Set(diary.map(e => e[0])).size, told: [...new Set(diary.map(e => NOTES[e[1]][0]))].join(' '), owned: owned.toString(2) });
+  return JSON.stringify({ bad: bad.length, first: bad[0], longest: Math.round(longest / 50), seen: [...seen].join(' '), built, basket: basket.length, days: new Set(diary.map(e => e[0])).size, told: [...new Set(diary.map(e => NOTES[e[1]][0]))].join(' '), owned: owned.toString(2), guests: [...guests].join(' ') });
 })()`));
 check('two hours pass without trouble', soak.bad === 0 && soak.longest < 90, JSON.stringify(soak));
 

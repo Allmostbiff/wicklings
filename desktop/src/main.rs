@@ -339,6 +339,8 @@ fn main() {
     let (state_file, diary_file) = (dir.join("state.txt"), dir.join("diary.txt"));
 
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
+    // For trying the visitors out without waiting for them.
+    let soon = std::env::args().any(|a| a == "--visitors");
     let mut screen = 0usize;
     let mut shown_on = vec![(0, screens()[0])];
     let mut area = around(&shown_on);
@@ -400,11 +402,12 @@ fn main() {
     let house = CheckMenuItem::new("Show their house", true, get(8, 1, 2) == 1, None);
     let season = CheckMenuItem::new("Dress up for the season", true, get(9, 1, 2) == 1, None);
     let next = MenuItem::new("Move to next screen", !every.is_checked(), None);
+    let shift = MenuItem::new("Move the house to next screen", false, None);
     let boot = CheckMenuItem::new("Start with Windows", true, starts_with_windows("Wicklings"), None);
     let line = PredefinedMenuItem::separator;
     let settings = Submenu::new("Settings", true);
     let _ = settings.append_items(&[
-        &pal, &colour, &fur_menu, &house, &season, &tricks, &line(), &every, &next, &line(), &unseen, &boot,
+        &pal, &colour, &fur_menu, &house, &season, &tricks, &line(), &every, &next, &shift, &line(), &unseen, &boot,
     ]);
     let menu = Menu::new();
     let _ = menu.append_items(&[
@@ -425,7 +428,7 @@ fn main() {
     let long_ago = Instant::now() - Duration::from_secs(60);
     let (mut checked, mut raised, mut looked, mut moved, mut asked) = (long_ago, long_ago, long_ago, long_ago, long_ago);
     watch_windows();
-    let (mut pressed, mut near) = (false, true);
+    let (mut pressed, mut near, mut several) = (false, true, false);
     let (mut last_edges, mut last_layout, mut last_mouse) = (String::new(), String::new(), (i32::MIN, 0));
     event_loop.run(move |event, _, flow| {
         let _keep = (&tray, &context);
@@ -460,6 +463,10 @@ fn main() {
                         .enumerate()
                         .filter(|(n, m)| (every.is_checked() || *n == only) && !fullscreen(m, &wins))
                         .collect();
+                    if (on.len() > 1) != several {
+                        several = on.len() > 1;
+                        shift.set_enabled(several);
+                    }
                     let want = !hide.is_checked() && !on.is_empty();
                     if !on.is_empty() {
                         shown_on = on;
@@ -542,6 +549,9 @@ fn main() {
                     }
                     let diary = numbers(&fs::read_to_string(&diary_file).unwrap_or_default(), DIARY);
                     run(&format!("cmd('diary',{diary:?})"));
+                    if soon {
+                        run("cmd('soon')");
+                    }
                     run(&format!(
                         "cmd('coat',{coat});cmd('fur',{fur});cmd('sound',{});cmd('tricks',{});cmd('pal',{});cmd('mode',{mood});cmd('house',{});cmd('season',{})",
                         VOLUMES[volume].1, tricks.is_checked(), pal.is_checked(), house.is_checked(), season.is_checked()
@@ -594,6 +604,8 @@ fn main() {
                 } else if id == season.id() {
                     save = true;
                     run(&format!("cmd('season',{})", season.is_checked()));
+                } else if id == shift.id() {
+                    run("cmd('shift')");
                 } else if id == unseen.id() {
                     save = true;
                     hide_from_capture(hwnd, unseen.is_checked());

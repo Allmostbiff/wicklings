@@ -17,13 +17,20 @@ Two small goblins that live on your Windows desktop. They climb your windows, pl
 - **Right-click** a goblin, or use the tray icon, for mushrooms, balls, crockery, a firefly, colours, volume and settings.
 - **Throw a ball** by grabbing it, swinging and letting go. It can fly from one screen to the next.
 - **Put up the football goal**: you throw, Skrutt keeps goal, and Pyssla sits on top and lays a pebble for every goal and save. First to five.
-- **Click the tin** to see the hoard, the house and how much each goblin trusts you. **Drag the tin** to move the house.
+- **Click the tin** to see the hoard, the house and how much each goblin trusts you. **Drag the tin** to move the house, also to another screen. **Move the house to next screen** under **Settings** does the same.
 
 ## The house
 
 Spare treasures become building material. A floor and walls come first, then a mushroom roof to nap under, and later a lookout, a teacup bath and much more. Some parts wait for the right find: the doorknob is a brass button. The last part takes a few weeks.
 
 After that, spare treasures go into new looks: roofs, walls, gardens and decorations. You choose what they build next under **Decorate the house**, and can swap between everything they have built. Once all of it is built, they earn gold stars.
+
+## Visitors
+
+Now and then somebody comes by.
+
+- **Old Moss** is an old snail with a shop on its back, and comes in the daytime. Click it to swap mushrooms from the basket for hats, glasses, wings and mystery bags. Things to wear go in the **Wardrobe** tab, where you choose who wears what.
+- **A moth** comes to the light after dark. Hold the cursor still close to it and it may land on it.
 
 ## Days and seasons
 
