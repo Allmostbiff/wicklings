@@ -397,6 +397,7 @@ fn main() {
     let diary = MenuItem::new("Read their diary", true, None);
     let decorate = MenuItem::new("Decorate the house", true, None);
     let hide = CheckMenuItem::new("Hide the goblins", true, false, None);
+    let tour = MenuItem::new("Show me how it works", true, None);
     let quit = MenuItem::new("Quit", true, None);
     let (mood_menu, moods) = choices("Mood", MOODS.into_iter(), mood);
     let (sound_menu, volumes) = choices("Sound", VOLUMES.iter().map(|v| v.0), volume);
@@ -419,7 +420,7 @@ fn main() {
     let _ = games.append_items(&[&seek, &bowl, &line(), &stop]);
     let menu = Menu::new();
     let _ = menu.append_items(&[
-        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &decorate, &line(), &games, &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &hide, &quit,
+        &mood_menu, &sound_menu, &quiet, &hoard, &diary, &decorate, &line(), &games, &snack, &balls, &goal, &bolt, &crockery, &fly, &clear, &line(), &settings, &tour, &hide, &quit,
     ]);
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -554,6 +555,8 @@ fn main() {
                     let state = numbers(&fs::read_to_string(&state_file).unwrap_or_default(), STATE);
                     if state.len() > 2 {
                         run(&format!("cmd('state',{state:?})"));
+                    } else {
+                        run("cmd('first')");
                     }
                     let diary = numbers(&fs::read_to_string(&diary_file).unwrap_or_default(), DIARY);
                     run(&format!("cmd('diary',{diary:?})"));
@@ -619,6 +622,8 @@ fn main() {
                     run("cmd('game','bowl')");
                 } else if id == stop.id() {
                     run("cmd('game')");
+                } else if id == tour.id() {
+                    run("cmd('tour')");
                 } else if id == shift.id() {
                     run("cmd('shift')");
                 } else if id == unseen.id() {

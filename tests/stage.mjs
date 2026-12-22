@@ -16,7 +16,7 @@ window.sent = []; window.ipc = { postMessage: m => sent.push(m) };
 window.one = [{ n: 0, x: 0, y: 0, w: 1920, h: 1040 }];
 window.stage = (skrutt, pyssla, setup, list = one) => {
   if (scr !== list) screens(0, 0, list);
-  cmd('net', false); quiet = away = false; basket = []; sproutT = 1e9; cmd('season', 1); eggT = 1e9; diary = []; endGame(); best = [0, 0]; wish = null; wishT = 1e9; lastWish = -1; lent = 0; leave(); snailT = mothT = 1e9; wares = 0; on = WARES.map(() => 0); owned = FIRST; laid = want = polish = 0; worn = [0, 0, 0, 0]; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
+  cmd('net', false); quiet = away = false; basket = []; sproutT = 1e9; cmd('season', 1); eggT = 1e9; diary = []; endGame(); best = [0, 0]; hi = null; met = MET; $('bag').style.display = 'none'; wish = null; wishT = 1e9; lastWish = -1; lent = 0; leave(); snailT = mothT = 1e9; wares = 0; on = WARES.map(() => 0); owned = FIRST; laid = want = polish = 0; worn = [0, 0, 0, 0]; cmd('mode', 2); cmd('tricks', true); cmd('pal', true); cmd('house', true);
   have = FINDS.map(() => 0); built = 0; buildT = 1e9; tinAt = { n: 0, x: 80 }; placeTin(); btn = false; moveT = T; fun = -99;
   window.floor = tinY;
   tag = null; things = []; fly = null; ptr = null; mouse = { x: -99, y: -99 }; mv = { x: 0, y: 0, px: -99, py: -99, still: 0 };

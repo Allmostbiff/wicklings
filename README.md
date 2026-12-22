@@ -10,6 +10,10 @@ Two small goblins that live on your Windows desktop. They climb your windows, pl
 
 **Pyssla** is small, shy and tidy. She carries the teapot back up, puts loose treasures in the tin and shares her mushrooms.
 
+## The first day
+
+The first time you start it, they come floating down with a suitcase and show you around: how to stroke them, throw a ball, open the tin and find the menu. Click a note to skip it. **Show me how it works** in the menu shows the notes again.
+
 ## What you can do
 
 - **Stroke** a goblin with the mouse, or drag to pick one up.
